@@ -1,0 +1,390 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ──────────────────────────────────────────────────
+// MERCHANTS
+// ──────────────────────────────────────────────────
+model Merchant {
+  id              String   @id @default(uuid())
+  business_name   String
+  email           String   @unique
+  password_hash   String
+  api_key         String   @unique
+  api_secret_hash String
+  webhook_url     String?
+  webhook_secret  String?
+  status          MerchantStatus @default(ACTIVE)
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  customers       Customer[]
+  orders          Order[]
+  payments        Payment[]
+  ledger_entries  LedgerEntry[]
+  settlements     Settlement[]
+  webhook_events  WebhookEvent[]
+  idempotency_keys IdempotencyKey[]
+  disputes        Dispute[]
+  subscriptions   Subscription[]
+  api_logs        ApiLog[]
+
+  @@map("merchants")
+}
+
+enum MerchantStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+}
+
+// ──────────────────────────────────────────────────
+// CUSTOMERS (merchant's end-customers)
+// ──────────────────────────────────────────────────
+model Customer {
+  id          String   @id @default(uuid())
+  merchant_id String
+  name        String
+  email       String
+  phone       String?
+  created_at  DateTime @default(now())
+
+  merchant        Merchant        @relation(fields: [merchant_id], references: [id], onDelete: Cascade)
+  payment_methods PaymentMethod[]
+
+  @@index([merchant_id])
+  @@map("customers")
+}
+
+// ──────────────────────────────────────────────────
+// PAYMENT METHODS (tokenized — never store raw card numbers)
+// ──────────────────────────────────────────────────
+model PaymentMethod {
+  id             String            @id @default(uuid())
+  customer_id    String
+  type           PaymentMethodType
+  token          String            @unique
+  masked_details Json              // e.g. { last4: "4242", network: "visa" }
+  created_at     DateTime          @default(now())
+
+  customer Customer @relation(fields: [customer_id], references: [id], onDelete: Cascade)
+
+  @@index([customer_id])
+  @@map("payment_methods")
+}
+
+enum PaymentMethodType {
+  CARD
+  UPI
+  WALLET
+  CRYPTO
+}
+
+// ──────────────────────────────────────────────────
+// ORDERS
+// ──────────────────────────────────────────────────
+model Order {
+  id          String      @id @default(uuid())
+  merchant_id String
+  amount      Int         // amount in smallest currency unit (paise/cents)
+  currency    String      @default("INR")
+  status      OrderStatus @default(CREATED)
+  receipt_id  String?
+  notes       Json?
+  created_at  DateTime    @default(now())
+  updated_at  DateTime    @updatedAt
+
+  merchant Merchant  @relation(fields: [merchant_id], references: [id], onDelete: Cascade)
+  payments Payment[]
+
+  @@index([merchant_id])
+  @@index([merchant_id, created_at])
+  @@index([status])
+  @@map("orders")
+}
+
+enum OrderStatus {
+  CREATED
+  ATTEMPTED
+  PAID
+  FAILED
+}
+
+// ──────────────────────────────────────────────────
+// PAYMENTS
+// ──────────────────────────────────────────────────
+model Payment {
+  id                     String        @id @default(uuid())
+  order_id               String
+  merchant_id            String
+  amount                 Int
+  currency               String        @default("INR")
+  method                 String        // "card", "upi", "wallet"
+  method_details         Json?         // { network: "visa", last4: "4242" } or { vpa: "user@ybl" }
+  status                 PaymentStatus @default(CREATED)
+  gateway_transaction_id String?       @unique
+  error_code             String?
+  error_description      String?
+  idempotency_key        String?
+  captured_at            DateTime?
+  created_at             DateTime      @default(now())
+  updated_at             DateTime      @updatedAt
+
+  order    Order    @relation(fields: [order_id], references: [id], onDelete: Cascade)
+  merchant Merchant @relation(fields: [merchant_id], references: [id], onDelete: Cascade)
+  refunds  Refund[]
+  ledger_entries LedgerEntry[]
+  settlement_payments SettlementPayment[]
+  disputes Dispute[]
+
+  @@index([order_id])
+  @@index([merchant_id])
+  @@index([merchant_id, created_at])
+  @@index([status])
+  @@index([status, created_at])
+  @@index([idempotency_key])
+  @@map("payments")
+}
+
+enum PaymentStatus {
+  CREATED
+  AUTHORIZED
+  CAPTURED
+  FAILED
+  REFUND_INITIATED
+  REFUNDED
+  SETTLED
+}
+
+// ──────────────────────────────────────────────────
+// REFUNDS
+// ──────────────────────────────────────────────────
+model Refund {
+  id         String       @id @default(uuid())
+  payment_id String
+  amount     Int
+  status     RefundStatus @default(PENDING)
+  reason     String?
+  created_at DateTime     @default(now())
+  updated_at DateTime     @updatedAt
+
+  payment Payment @relation(fields: [payment_id], references: [id], onDelete: Cascade)
+
+  @@index([payment_id])
+  @@map("refunds")
+}
+
+enum RefundStatus {
+  PENDING
+  PROCESSED
+  FAILED
+}
+
+// ──────────────────────────────────────────────────
+// LEDGER ENTRIES (append-only, never updated)
+// ──────────────────────────────────────────────────
+model LedgerEntry {
+  id            String          @id @default(uuid())
+  merchant_id   String
+  payment_id    String?
+  type          LedgerEntryType
+  amount        Int
+  balance_after Int
+  description   String?
+  created_at    DateTime        @default(now())
+
+  merchant Merchant @relation(fields: [merchant_id], references: [id], onDelete: Cascade)
+  payment  Payment? @relation(fields: [payment_id], references: [id])
+
+  @@index([merchant_id])
+  @@index([payment_id])
+  @@map("ledger_entries")
+}
+
+enum LedgerEntryType {
+  CREDIT
+  DEBIT
+  FEE
+  REFUND
+  SETTLEMENT
+}
+
+// ──────────────────────────────────────────────────
+// SETTLEMENTS
+// ──────────────────────────────────────────────────
+model Settlement {
+  id              String           @id @default(uuid())
+  merchant_id     String
+  amount          Int
+  fee             Int              @default(0)
+  status          SettlementStatus @default(PENDING)
+  settlement_date DateTime?
+  created_at      DateTime         @default(now())
+  updated_at      DateTime         @updatedAt
+
+  merchant            Merchant            @relation(fields: [merchant_id], references: [id], onDelete: Cascade)
+  settlement_payments SettlementPayment[]
+
+  @@index([merchant_id])
+  @@index([status])
+  @@map("settlements")
+}
+
+enum SettlementStatus {
+  PENDING
+  PROCESSED
+}
+
+model SettlementPayment {
+  settlement_id String
+  payment_id    String
+
+  settlement Settlement @relation(fields: [settlement_id], references: [id], onDelete: Cascade)
+  payment    Payment    @relation(fields: [payment_id], references: [id])
+
+  @@id([settlement_id, payment_id])
+  @@map("settlement_payments")
+}
+
+// ──────────────────────────────────────────────────
+// WEBHOOK EVENTS
+// ──────────────────────────────────────────────────
+model WebhookEvent {
+  id                String              @id @default(uuid())
+  merchant_id       String
+  event_type        String              // e.g. "payment.authorized", "payment.captured", "refund.processed"
+  payload           Json
+  delivery_status   WebhookDeliveryStatus @default(PENDING)
+  attempts          Int                 @default(0)
+  last_attempted_at DateTime?
+  next_retry_at     DateTime?
+  created_at        DateTime            @default(now())
+
+  merchant Merchant @relation(fields: [merchant_id], references: [id], onDelete: Cascade)
+
+  @@index([merchant_id])
+  @@index([delivery_status])
+  @@index([next_retry_at])
+  @@map("webhook_events")
+}
+
+enum WebhookDeliveryStatus {
+  PENDING
+  DELIVERED
+  FAILED
+}
+
+// ──────────────────────────────────────────────────
+// IDEMPOTENCY KEYS
+// ──────────────────────────────────────────────────
+model IdempotencyKey {
+  id               String   @id @default(uuid())
+  key              String
+  merchant_id      String
+  request_hash     String
+  response_payload Json
+  created_at       DateTime @default(now())
+  expires_at       DateTime
+
+  merchant Merchant @relation(fields: [merchant_id], references: [id], onDelete: Cascade)
+
+  @@unique([key, merchant_id])
+  @@index([expires_at])
+  @@map("idempotency_keys")
+}
+
+// ──────────────────────────────────────────────────
+// RECONCILIATION DISCREPANCIES
+// ──────────────────────────────────────────────────
+model ReconciliationDiscrepancy {
+  id          String   @id @default(uuid())
+  payment_id  String?
+  type        String   // e.g. "missing_ledger_credit", "amount_mismatch"
+  description String
+  resolved    Boolean  @default(false)
+  created_at  DateTime @default(now())
+
+  @@map("reconciliation_discrepancies")
+}
+
+// ──────────────────────────────────────────────────
+// DISPUTES
+// ──────────────────────────────────────────────────
+model Dispute {
+  id          String        @id @default(uuid())
+  merchant_id String
+  payment_id  String
+  amount      Int
+  currency    String        @default("INR")
+  status      DisputeStatus @default(NEEDS_RESPONSE)
+  reason      String
+  due_date    DateTime?
+  created_at  DateTime      @default(now())
+  updated_at  DateTime      @updatedAt
+
+  merchant Merchant @relation(fields: [merchant_id], references: [id], onDelete: Cascade)
+  payment  Payment  @relation(fields: [payment_id], references: [id], onDelete: Cascade)
+
+  @@index([merchant_id])
+  @@index([payment_id])
+  @@map("disputes")
+}
+
+enum DisputeStatus {
+  NEEDS_RESPONSE
+  UNDER_REVIEW
+  WON
+  LOST
+  CLOSED
+}
+
+// ──────────────────────────────────────────────────
+// SUBSCRIPTIONS
+// ──────────────────────────────────────────────────
+model Subscription {
+  id               String             @id @default(uuid())
+  merchant_id      String
+  plan_name        String
+  amount           Int
+  currency         String             @default("INR")
+  interval         String             // e.g. "monthly", "yearly"
+  status           SubscriptionStatus @default(ACTIVE)
+  current_period_end DateTime
+  created_at       DateTime           @default(now())
+  updated_at       DateTime           @updatedAt
+
+  merchant Merchant @relation(fields: [merchant_id], references: [id], onDelete: Cascade)
+
+  @@index([merchant_id])
+  @@map("subscriptions")
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAST_DUE
+  CANCELED
+}
+
+// ──────────────────────────────────────────────────
+// API LOGS
+// ──────────────────────────────────────────────────
+model ApiLog {
+  id          String   @id @default(uuid())
+  merchant_id String
+  method      String
+  path        String
+  status      Int
+  duration_ms Int
+  ip_address  String?
+  created_at  DateTime @default(now())
+
+  merchant Merchant @relation(fields: [merchant_id], references: [id], onDelete: Cascade)
+
+  @@index([merchant_id])
+  @@map("api_logs")
+}

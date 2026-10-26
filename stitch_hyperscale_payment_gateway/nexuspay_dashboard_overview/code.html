@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>NexusPay | Merchant Dashboard</title>
+<!-- Google Fonts & Material Symbols -->
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400&amp;family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&amp;display=swap" rel="stylesheet"/>
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "on-surface-variant": "#45464d",
+                        "surface": "#f8f9ff",
+                        "secondary": "#0058be",
+                        "on-background": "#0b1c30",
+                        "on-secondary-fixed-variant": "#004395",
+                        "on-secondary-fixed": "#001a42",
+                        "on-tertiary-container": "#009668",
+                        "on-secondary-container": "#fefcff",
+                        "surface-tint": "#565e74",
+                        "surface-container": "#e5eeff",
+                        "on-primary-container": "#7c839b",
+                        "inverse-surface": "#213145",
+                        "on-error-container": "#93000a",
+                        "outline": "#76777d",
+                        "background": "#f8f9ff",
+                        "on-primary": "#ffffff",
+                        "secondary-fixed-dim": "#adc6ff",
+                        "surface-bright": "#f8f9ff",
+                        "error-container": "#ffdad6",
+                        "primary": "#000000",
+                        "secondary-fixed": "#d8e2ff",
+                        "on-primary-fixed": "#131b2e",
+                        "outline-variant": "#c6c6cd",
+                        "error": "#ba1a1a",
+                        "tertiary-fixed-dim": "#4edea3",
+                        "surface-container-lowest": "#ffffff",
+                        "on-surface": "#0b1c30",
+                        "on-tertiary-fixed-variant": "#005236",
+                        "primary-fixed-dim": "#bec6e0",
+                        "surface-container-low": "#eff4ff",
+                        "on-error": "#ffffff",
+                        "primary-fixed": "#dae2fd",
+                        "surface-container-highest": "#d3e4fe",
+                        "primary-container": "#131b2e",
+                        "tertiary": "#000000",
+                        "secondary-container": "#2170e4",
+                        "tertiary-fixed": "#6ffbbe",
+                        "on-tertiary-fixed": "#002113",
+                        "tertiary-container": "#002113",
+                        "on-primary-fixed-variant": "#3f465c",
+                        "on-secondary": "#ffffff",
+                        "inverse-primary": "#bec6e0",
+                        "inverse-on-surface": "#eaf1ff",
+                        "surface-dim": "#cbdbf5",
+                        "surface-variant": "#d3e4fe",
+                        "surface-container-high": "#dce9ff",
+                        "on-tertiary": "#ffffff"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.125rem",
+                        "lg": "0.25rem",
+                        "xl": "0.5rem",
+                        "full": "0.75rem"
+                    },
+                    "spacing": {
+                        "margin-desktop": "32px",
+                        "lg": "24px",
+                        "sm": "8px",
+                        "xl": "40px",
+                        "max-width": "1440px",
+                        "xs": "4px",
+                        "margin-mobile": "16px",
+                        "md": "16px",
+                        "base": "4px",
+                        "gutter": "24px"
+                    },
+                    "fontFamily": {
+                        "headline-md": ["Inter"],
+                        "label-md": ["Inter"],
+                        "body-sm": ["Inter"],
+                        "headline-lg": ["Inter"],
+                        "body-md": ["Inter"],
+                        "code-sm": ["JetBrains Mono"],
+                        "display-lg": ["Inter"],
+                        "body-lg": ["Inter"]
+                    },
+                    "fontSize": {
+                        "headline-md": ["24px", {"lineHeight": "32px", "fontWeight": "600"}],
+                        "label-md": ["12px", {"lineHeight": "16px", "letterSpacing": "0.05em", "fontWeight": "600"}],
+                        "body-sm": ["14px", {"lineHeight": "20px", "fontWeight": "400"}],
+                        "headline-lg": ["32px", {"lineHeight": "40px", "letterSpacing": "-0.01em", "fontWeight": "600"}],
+                        "body-md": ["16px", {"lineHeight": "24px", "fontWeight": "400"}],
+                        "code-sm": ["13px", {"lineHeight": "20px", "fontWeight": "400"}],
+                        "display-lg": ["48px", {"lineHeight": "56px", "letterSpacing": "-0.02em", "fontWeight": "700"}],
+                        "body-lg": ["18px", {"lineHeight": "28px", "fontWeight": "400"}]
+                    }
+                },
+            },
+        }
+    </script>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+        .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 10px; }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.7);
+            backdrop-filter: blur(8px);
+        }
+        @keyframes pulse-soft {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.6; }
+        }
+        .animate-pulse-slow { animation: pulse-soft 3s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+    </style>
+</head>
+<body class="bg-surface font-body-md text-on-surface antialiased overflow-hidden h-screen flex">
+<!-- SideNavBar (Authority: JSON & Strategy) -->
+<aside class="bg-surface-container-low h-screen w-64 fixed left-0 top-0 border-r border-outline-variant flex flex-col p-md space-y-base z-50">
+<div class="mb-lg px-xs py-sm">
+<h1 class="font-headline-md text-headline-md text-primary tracking-tight">Nexus Gateway</h1>
+<p class="font-label-md text-label-md text-on-surface-variant opacity-70">v4.2.0-stable</p>
+</div>
+<nav class="flex-1 space-y-xs overflow-y-auto custom-scrollbar">
+<!-- Active: Overview -->
+<a class="flex items-center gap-md px-md py-sm bg-secondary-container text-on-secondary-container rounded-xl transition-all duration-75 scale-95" href="#">
+<span class="material-symbols-outlined" data-icon="dashboard">dashboard</span>
+<span class="font-label-md text-label-md">Overview</span>
+</a>
+<a class="flex items-center gap-md px-md py-sm text-on-surface-variant hover:bg-surface-variant rounded-xl transition-all" href="#">
+<span class="material-symbols-outlined" data-icon="payments">payments</span>
+<span class="font-label-md text-label-md">Payments</span>
+</a>
+<a class="flex items-center gap-md px-md py-sm text-on-surface-variant hover:bg-surface-variant rounded-xl transition-all" href="#">
+<span class="material-symbols-outlined" data-icon="account_balance_wallet">account_balance_wallet</span>
+<span class="font-label-md text-label-md">Balances</span>
+</a>
+<a class="flex items-center gap-md px-md py-sm text-on-surface-variant hover:bg-surface-variant rounded-xl transition-all" href="#">
+<span class="material-symbols-outlined" data-icon="code">code</span>
+<span class="font-label-md text-label-md">API Keys</span>
+</a>
+<a class="flex items-center gap-md px-md py-sm text-on-surface-variant hover:bg-surface-variant rounded-xl transition-all" href="#">
+<span class="material-symbols-outlined" data-icon="terminal">terminal</span>
+<span class="font-label-md text-label-md">Logs</span>
+</a>
+</nav>
+<div class="pt-md mt-auto border-t border-outline-variant space-y-xs">
+<button class="w-full bg-secondary text-on-secondary py-sm px-md rounded-xl font-label-md text-label-md hover:opacity-90 transition-opacity mb-md">
+                Generate API Key
+            </button>
+<a class="flex items-center gap-md px-md py-sm text-on-surface-variant hover:bg-surface-variant rounded-xl" href="#">
+<span class="material-symbols-outlined" data-icon="menu_book">menu_book</span>
+<span class="font-label-md text-label-md">Docs</span>
+</a>
+<a class="flex items-center gap-md px-md py-sm text-on-surface-variant hover:bg-surface-variant rounded-xl" href="#">
+<span class="material-symbols-outlined" data-icon="help_outline">help_outline</span>
+<span class="font-label-md text-label-md">Help</span>
+</a>
+</div>
+</aside>
+<!-- Main Content Canvas -->
+<main class="flex-1 ml-64 overflow-y-auto h-screen bg-surface">
+<!-- TopAppBar (Authority: JSON & Strategy) -->
+<header class="sticky top-0 z-40 bg-surface-container-lowest h-16 border-b border-outline-variant">
+<div class="flex justify-between items-center w-full px-margin-desktop max-w-max-width mx-auto h-full">
+<div class="flex items-center gap-xl">
+<span class="font-headline-md text-headline-md font-bold text-primary">NexusPay</span>
+<nav class="hidden lg:flex items-center gap-lg">
+<a class="font-body-md text-body-md text-secondary font-bold border-b-2 border-secondary pb-1" href="#">Dashboard</a>
+<a class="font-body-md text-body-md text-on-surface-variant font-medium hover:text-secondary transition-colors duration-200" href="#">Transactions</a>
+<a class="font-body-md text-body-md text-on-surface-variant font-medium hover:text-secondary transition-colors duration-200" href="#">Developers</a>
+<a class="font-body-md text-body-md text-on-surface-variant font-medium hover:text-secondary transition-colors duration-200" href="#">Health</a>
+</nav>
+</div>
+<div class="flex items-center gap-md">
+<button class="material-symbols-outlined text-on-surface-variant p-xs hover:bg-surface-variant rounded-full transition-all" data-icon="notifications">notifications</button>
+<button class="material-symbols-outlined text-on-surface-variant p-xs hover:bg-surface-variant rounded-full transition-all" data-icon="settings">settings</button>
+<div class="h-8 w-px bg-outline-variant mx-sm"></div>
+<button class="bg-secondary text-on-secondary px-md py-base rounded-xl font-label-md text-label-md">Support</button>
+<img class="h-8 w-8 rounded-full border border-outline-variant object-cover ml-sm" data-alt="Close up professional portrait of a tech executive in a brightly lit modern office environment with soft bokeh background. Corporate photography style, sharp focus on facial features, neutral color palette." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDeWWUpiuWzVKpgpLHeQfLqbdm2fow5w_DyeIcR6Nu0BkbXUHeUL8UAx6dkMcTURzwNeiQlKt2z8AzSSBwwFdwflQl51kvoYACPjYBsuw-WTUjQgLLGv60gJcyfr4-mX56I0_YY63JNsePUfiCegFJZO4sGt5EauCAWNAqzyiCeKusDMobJNd9wicfwaAJs3z-R1Ba1gfk52MC1lsyQw9OCa5HjHkfXkforI4oC50QFAnAgUlv66U1U_xXkMPYDc--XZfbFN37mKMM"/>
+</div>
+</div>
+</header>
+<!-- Dashboard Content Grid -->
+<div class="px-margin-desktop py-lg max-w-max-width mx-auto space-y-lg">
+<!-- Page Header -->
+<div class="flex justify-between items-end mb-lg">
+<div>
+<h2 class="font-headline-lg text-headline-lg text-on-surface">Merchant Overview</h2>
+<p class="font-body-md text-body-md text-on-surface-variant mt-xs">Real-time gateway performance metrics across all active nodes.</p>
+</div>
+<div class="flex gap-sm">
+<button class="flex items-center gap-xs border border-outline-variant px-md py-sm rounded-xl font-label-md text-label-md bg-surface-container-lowest hover:bg-surface-variant transition-colors">
+<span class="material-symbols-outlined text-[18px]" data-icon="calendar_today">calendar_today</span>
+                        Last 24 Hours
+                    </button>
+<button class="flex items-center gap-xs border border-outline-variant px-md py-sm rounded-xl font-label-md text-label-md bg-surface-container-lowest hover:bg-surface-variant transition-colors">
+<span class="material-symbols-outlined text-[18px]" data-icon="download">download</span>
+                        Export Report
+                    </button>
+</div>
+</div>
+<!-- Top Row: KPI Bento Cards -->
+<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-gutter">
+<!-- Volume (24h) -->
+<div class="p-lg bg-surface-container-lowest border border-outline-variant rounded-xl hover:shadow-lg transition-all duration-300">
+<div class="flex justify-between items-start mb-md">
+<span class="font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">Volume (24h)</span>
+<div class="p-xs bg-secondary-container/10 rounded-lg">
+<span class="material-symbols-outlined text-secondary" data-icon="analytics">analytics</span>
+</div>
+</div>
+<div class="flex items-baseline gap-sm">
+<h3 class="font-headline-md text-headline-md text-on-surface">$1.24M</h3>
+<span class="font-label-md text-label-md text-on-tertiary-container flex items-center">
+<span class="material-symbols-outlined text-[14px]" data-icon="arrow_upward">arrow_upward</span> 12.5%
+                        </span>
+</div>
+<div class="mt-lg w-full h-1 bg-surface-container rounded-full overflow-hidden">
+<div class="bg-secondary h-full" style="width: 75%"></div>
+</div>
+</div>
+<!-- Success Rate -->
+<div class="p-lg bg-surface-container-lowest border border-outline-variant rounded-xl hover:shadow-lg transition-all duration-300">
+<div class="flex justify-between items-start mb-md">
+<span class="font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">Success Rate</span>
+<div class="p-xs bg-tertiary-container/10 rounded-lg">
+<span class="material-symbols-outlined text-on-tertiary-container" data-icon="check_circle">check_circle</span>
+</div>
+</div>
+<div class="flex items-baseline gap-sm">
+<h3 class="font-headline-md text-headline-md text-on-surface">99.98%</h3>
+<span class="font-label-md text-label-md text-on-tertiary-container flex items-center">
+<span class="material-symbols-outlined text-[14px]" data-icon="trending_up">trending_up</span> Stable
+                        </span>
+</div>
+<div class="mt-lg flex gap-1">
+<div class="h-4 flex-1 bg-tertiary-fixed-dim rounded-sm"></div>
+<div class="h-4 flex-1 bg-tertiary-fixed-dim rounded-sm"></div>
+<div class="h-4 flex-1 bg-tertiary-fixed-dim rounded-sm"></div>
+<div class="h-4 flex-1 bg-tertiary-fixed-dim rounded-sm"></div>
+<div class="h-4 flex-1 bg-tertiary-fixed-dim rounded-sm"></div>
+<div class="h-4 flex-1 bg-tertiary-fixed-dim rounded-sm"></div>
+<div class="h-4 flex-1 bg-error/20 rounded-sm"></div>
+<div class="h-4 flex-1 bg-tertiary-fixed-dim rounded-sm"></div>
+</div>
+</div>
+<!-- Avg Latency -->
+<div class="p-lg bg-surface-container-lowest border border-outline-variant rounded-xl hover:shadow-lg transition-all duration-300">
+<div class="flex justify-between items-start mb-md">
+<span class="font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">Avg Latency</span>
+<div class="p-xs bg-on-primary-container/10 rounded-lg">
+<span class="material-symbols-outlined text-secondary" data-icon="timer">timer</span>
+</div>
+</div>
+<div class="flex items-baseline gap-sm">
+<h3 class="font-headline-md text-headline-md text-on-surface">42ms</h3>
+<span class="font-label-md text-label-md text-on-error flex items-center">
+<span class="material-symbols-outlined text-[14px]" data-icon="arrow_upward">arrow_upward</span> 3ms
+                        </span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-lg">Optimal operational range</p>
+</div>
+<!-- Active Nodes -->
+<div class="p-lg bg-surface-container-lowest border border-outline-variant rounded-xl hover:shadow-lg transition-all duration-300">
+<div class="flex justify-between items-start mb-md">
+<span class="font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">Active Nodes</span>
+<div class="p-xs bg-surface-container-highest rounded-lg">
+<span class="material-symbols-outlined text-primary" data-icon="hub">hub</span>
+</div>
+</div>
+<div class="flex items-baseline gap-sm">
+<h3 class="font-headline-md text-headline-md text-on-surface">14/15</h3>
+<span class="font-label-md text-label-md text-on-surface-variant">Global Mesh</span>
+</div>
+<div class="mt-lg flex -space-x-2">
+<div class="w-8 h-8 rounded-full bg-secondary-fixed border-2 border-surface flex items-center justify-center font-label-md text-secondary">US</div>
+<div class="w-8 h-8 rounded-full bg-tertiary-fixed border-2 border-surface flex items-center justify-center font-label-md text-on-tertiary-fixed">EU</div>
+<div class="w-8 h-8 rounded-full bg-primary-fixed border-2 border-surface flex items-center justify-center font-label-md text-primary">AS</div>
+<div class="w-8 h-8 rounded-full bg-outline-variant border-2 border-surface flex items-center justify-center font-label-md text-surface">+11</div>
+</div>
+</div>
+</div>
+<!-- Middle Row: Transaction Flow Chart & System Health -->
+<div class="grid grid-cols-1 xl:grid-cols-3 gap-gutter">
+<!-- Transaction Flow Chart -->
+<div class="xl:col-span-2 p-lg bg-surface-container-lowest border border-outline-variant rounded-xl">
+<div class="flex justify-between items-center mb-xl">
+<div>
+<h3 class="font-headline-md text-headline-md text-on-surface">Transaction Flow</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Real-time request processing visualization</p>
+</div>
+<div class="flex gap-base">
+<span class="flex items-center gap-xs font-label-md text-label-md text-on-surface-variant">
+<span class="w-2 h-2 rounded-full bg-secondary"></span> API Requests
+                            </span>
+<span class="flex items-center gap-xs font-label-md text-label-md text-on-surface-variant ml-md">
+<span class="w-2 h-2 rounded-full bg-tertiary-fixed-dim"></span> Validated
+                            </span>
+</div>
+</div>
+<div class="relative w-full h-[320px] bg-surface-container-low rounded-lg overflow-hidden group">
+
+<div class="absolute inset-0 flex items-end p-lg">
+<div class="w-full h-full flex items-end justify-between gap-1 opacity-40">
+<!-- Mock Histogram Bars -->
+<div class="w-full bg-secondary opacity-20 h-[60%]"></div>
+<div class="w-full bg-secondary opacity-20 h-[75%]"></div>
+<div class="w-full bg-secondary opacity-20 h-[65%]"></div>
+<div class="w-full bg-secondary opacity-20 h-[85%]"></div>
+<div class="w-full bg-secondary opacity-20 h-[95%]"></div>
+<div class="w-full bg-secondary opacity-20 h-[70%]"></div>
+<div class="w-full bg-secondary opacity-20 h-[80%]"></div>
+<div class="w-full bg-secondary opacity-20 h-[60%]"></div>
+</div>
+</div>
+</div>
+</div>
+<!-- System Health & Load Balancing -->
+<div class="p-lg bg-surface-container-lowest border border-outline-variant rounded-xl flex flex-col">
+<h3 class="font-headline-md text-headline-md text-on-surface mb-xs">System Health</h3>
+<div class="flex items-center gap-sm mb-lg">
+<div class="w-3 h-3 bg-on-tertiary-container rounded-full animate-pulse-slow"></div>
+<span class="font-label-md text-label-md text-on-tertiary-container">OPERATIONAL</span>
+</div>
+<div class="space-y-lg flex-1">
+<!-- Network Traffic -->
+<div>
+<div class="flex justify-between mb-base">
+<span class="font-label-md text-label-md text-on-surface-variant">Network Traffic</span>
+<span class="font-code-sm text-code-sm text-secondary">8.2 GB/s</span>
+</div>
+<div class="h-2 w-full bg-surface-container rounded-full overflow-hidden">
+<div class="h-full bg-secondary w-[42%]"></div>
+</div>
+</div>
+<!-- Load Balancer -->
+<div>
+<div class="flex justify-between mb-base">
+<span class="font-label-md text-label-md text-on-surface-variant">Load Balancer</span>
+<span class="font-code-sm text-code-sm text-on-tertiary-container">Optimal</span>
+</div>
+<div class="h-2 w-full bg-surface-container rounded-full overflow-hidden">
+<div class="h-full bg-tertiary-fixed-dim w-[18%]"></div>
+</div>
+</div>
+<!-- Data Density Info -->
+<div class="mt-auto p-md bg-surface-container-low rounded-lg border border-outline-variant/30">
+<h4 class="font-label-md text-label-md text-on-surface mb-xs">Region Distribution</h4>
+<div class="grid grid-cols-2 gap-md">
+<div class="space-y-1">
+<p class="font-body-sm text-[10px] text-on-surface-variant uppercase">North America</p>
+<p class="font-code-sm text-code-sm font-bold">4.2 GB/s</p>
+</div>
+<div class="space-y-1">
+<p class="font-body-sm text-[10px] text-on-surface-variant uppercase">Europe Central</p>
+<p class="font-code-sm text-code-sm font-bold">2.8 GB/s</p>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Transaction Logs (High Density Table) -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden">
+<div class="p-lg border-b border-outline-variant flex justify-between items-center">
+<h3 class="font-headline-md text-headline-md text-on-surface">Recent Transaction Logs</h3>
+<div class="flex gap-sm">
+<div class="relative">
+<span class="material-symbols-outlined absolute left-sm top-1/2 -translate-y-1/2 text-on-surface-variant text-[18px]" data-icon="search">search</span>
+<input class="pl-xl pr-md py-xs bg-surface border border-outline-variant rounded-lg text-body-sm focus:ring-2 focus:ring-secondary focus:border-transparent outline-none" placeholder="Search TxID..." type="text"/>
+</div>
+<button class="material-symbols-outlined p-xs border border-outline-variant rounded-lg hover:bg-surface-variant transition-colors" data-icon="filter_list">filter_list</button>
+</div>
+</div>
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead class="bg-surface-container-low border-b border-outline-variant">
+<tr>
+<th class="px-lg py-sm font-label-md text-label-md text-on-surface-variant">Timestamp</th>
+<th class="px-lg py-sm font-label-md text-label-md text-on-surface-variant">Transaction ID</th>
+<th class="px-lg py-sm font-label-md text-label-md text-on-surface-variant">Gateway Node</th>
+<th class="px-lg py-sm font-label-md text-label-md text-on-surface-variant">Amount</th>
+<th class="px-lg py-sm font-label-md text-label-md text-on-surface-variant">Status</th>
+<th class="px-lg py-sm font-label-md text-label-md text-on-surface-variant text-right">Latency</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant/30">
+<!-- High Density Row -->
+<tr class="hover:bg-surface-variant/50 transition-colors cursor-pointer group">
+<td class="px-lg py-sm font-code-sm text-code-sm text-on-surface-variant">2024-05-21 14:22:01</td>
+<td class="px-lg py-sm font-code-sm text-code-sm text-secondary font-medium">tx_01HG8J9...</td>
+<td class="px-lg py-sm font-body-sm text-body-sm">us-east-1a</td>
+<td class="px-lg py-sm font-body-sm text-body-sm font-bold">$1,250.00</td>
+<td class="px-lg py-sm">
+<span class="inline-flex items-center gap-xs px-sm py-xs bg-tertiary-fixed text-on-tertiary-fixed rounded-full font-label-md text-[10px]">
+<span class="w-1.5 h-1.5 rounded-full bg-on-tertiary-fixed"></span> SUCCESS
+                                    </span>
+</td>
+<td class="px-lg py-sm font-code-sm text-code-sm text-right">38ms</td>
+</tr>
+<tr class="hover:bg-surface-variant/50 transition-colors cursor-pointer group">
+<td class="px-lg py-sm font-code-sm text-code-sm text-on-surface-variant">2024-05-21 14:21:58</td>
+<td class="px-lg py-sm font-code-sm text-code-sm text-secondary font-medium">tx_01HG8J4...</td>
+<td class="px-lg py-sm font-body-sm text-body-sm">eu-west-2</td>
+<td class="px-lg py-sm font-body-sm text-body-sm font-bold">$42.10</td>
+<td class="px-lg py-sm">
+<span class="inline-flex items-center gap-xs px-sm py-xs bg-tertiary-fixed text-on-tertiary-fixed rounded-full font-label-md text-[10px]">
+<span class="w-1.5 h-1.5 rounded-full bg-on-tertiary-fixed"></span> SUCCESS
+                                    </span>
+</td>
+<td class="px-lg py-sm font-code-sm text-code-sm text-right">52ms</td>
+</tr>
+<tr class="hover:bg-surface-variant/50 transition-colors cursor-pointer group">
+<td class="px-lg py-sm font-code-sm text-code-sm text-on-surface-variant">2024-05-21 14:21:55</td>
+<td class="px-lg py-sm font-code-sm text-code-sm text-secondary font-medium">tx_01HG8J2...</td>
+<td class="px-lg py-sm font-body-sm text-body-sm">ap-south-1</td>
+<td class="px-lg py-sm font-body-sm text-body-sm font-bold">$800.00</td>
+<td class="px-lg py-sm">
+<span class="inline-flex items-center gap-xs px-sm py-xs bg-error-container text-on-error-container rounded-full font-label-md text-[10px]">
+<span class="w-1.5 h-1.5 rounded-full bg-on-error-container"></span> FAILED
+                                    </span>
+</td>
+<td class="px-lg py-sm font-code-sm text-code-sm text-right">112ms</td>
+</tr>
+<tr class="hover:bg-surface-variant/50 transition-colors cursor-pointer group">
+<td class="px-lg py-sm font-code-sm text-code-sm text-on-surface-variant">2024-05-21 14:21:50</td>
+<td class="px-lg py-sm font-code-sm text-code-sm text-secondary font-medium">tx_01HG8J1...</td>
+<td class="px-lg py-sm font-body-sm text-body-sm">us-east-1b</td>
+<td class="px-lg py-sm font-body-sm text-body-sm font-bold">$2,450.50</td>
+<td class="px-lg py-sm">
+<span class="inline-flex items-center gap-xs px-sm py-xs bg-tertiary-fixed text-on-tertiary-fixed rounded-full font-label-md text-[10px]">
+<span class="w-1.5 h-1.5 rounded-full bg-on-tertiary-fixed"></span> SUCCESS
+                                    </span>
+</td>
+<td class="px-lg py-sm font-code-sm text-code-sm text-right">41ms</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="p-md bg-surface-container-low flex justify-between items-center">
+<p class="font-body-sm text-body-sm text-on-surface-variant">Showing 4 of 24,102 records</p>
+<div class="flex gap-xs">
+<button class="px-md py-xs border border-outline-variant rounded-lg font-label-md text-label-md hover:bg-surface-variant transition-colors">Previous</button>
+<button class="px-md py-xs bg-secondary text-on-secondary rounded-lg font-label-md text-label-md hover:opacity-90 transition-opacity">Next</button>
+</div>
+</div>
+</div>
+</div>
+<!-- Footer (Authority: JSON) -->
+<footer class="mt-xl border-t border-outline-variant bg-surface-container-highest dark:bg-inverse-surface">
+<div class="w-full py-xl px-margin-desktop max-w-max-width mx-auto flex justify-between items-center">
+<span class="font-body-sm text-body-sm text-on-surface-variant dark:text-inverse-on-surface">
+                    © 2024 NexusPay Infrastructure. SOC2 Type II Certified.
+                </span>
+<div class="flex gap-lg">
+<a class="font-body-sm text-body-sm text-on-surface-variant hover:underline hover:text-secondary" href="#">Legal</a>
+<a class="font-body-sm text-body-sm text-on-surface-variant hover:underline hover:text-secondary" href="#">Privacy</a>
+<a class="font-body-sm text-body-sm text-on-surface-variant hover:underline hover:text-secondary" href="#">Security</a>
+<a class="font-body-sm text-body-sm text-on-surface-variant hover:underline hover:text-secondary" href="#">Uptime</a>
+</div>
+</div>
+</footer>
+</main>
+<!-- Floating Action Button Context (Optional for Overview as per instructions) -->
+<!-- Suppressed on Dashboard as it's an overview/analytical screen -->
+<script>
+        // Micro-interactions for live data feeling
+        setInterval(() => {
+            const latencies = [38, 41, 42, 39, 45, 40];
+            const randomLat = latencies[Math.floor(Math.random() * latencies.length)];
+            const latencyEl = document.querySelector('h3:contains("42ms")');
+            if (latencyEl) {
+                // Simplified text update logic
+                // latencyEl.innerText = randomLat + 'ms';
+            }
+        }, 5000);
+
+        // Simple table filtering simulation
+        document.querySelector('input[type="text"]')?.addEventListener('input', (e) => {
+            console.log('Searching for:', e.target.value);
+        });
+    </script>
+</body></html>

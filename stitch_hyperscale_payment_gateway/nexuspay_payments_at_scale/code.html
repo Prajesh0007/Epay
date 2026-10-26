@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+
+<html class="scroll-smooth" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>NexusPay | Billion-Transaction Scale Payment Infrastructure</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<!-- Tailwind Configuration -->
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            "colors": {
+                    "on-surface-variant": "#45464d",
+                    "surface": "#f8f9ff",
+                    "secondary": "#0058be",
+                    "on-background": "#0b1c30",
+                    "on-secondary-fixed-variant": "#004395",
+                    "on-secondary-fixed": "#001a42",
+                    "on-tertiary-container": "#009668",
+                    "on-secondary-container": "#fefcff",
+                    "surface-tint": "#565e74",
+                    "surface-container": "#e5eeff",
+                    "on-primary-container": "#7c839b",
+                    "inverse-surface": "#213145",
+                    "on-error-container": "#93000a",
+                    "outline": "#76777d",
+                    "background": "#f8f9ff",
+                    "on-primary": "#ffffff",
+                    "secondary-fixed-dim": "#adc6ff",
+                    "surface-bright": "#f8f9ff",
+                    "error-container": "#ffdad6",
+                    "primary": "#000000",
+                    "secondary-fixed": "#d8e2ff",
+                    "on-primary-fixed": "#131b2e",
+                    "outline-variant": "#c6c6cd",
+                    "error": "#ba1a1a",
+                    "tertiary-fixed-dim": "#4edea3",
+                    "surface-container-lowest": "#ffffff",
+                    "on-surface": "#0b1c30",
+                    "on-tertiary-fixed-variant": "#005236",
+                    "primary-fixed-dim": "#bec6e0",
+                    "surface-container-low": "#eff4ff",
+                    "on-error": "#ffffff",
+                    "primary-fixed": "#dae2fd",
+                    "surface-container-highest": "#d3e4fe",
+                    "primary-container": "#131b2e",
+                    "tertiary": "#000000",
+                    "secondary-container": "#2170e4",
+                    "tertiary-fixed": "#6ffbbe",
+                    "on-tertiary-fixed": "#002113",
+                    "tertiary-container": "#002113",
+                    "on-primary-fixed-variant": "#3f465c",
+                    "on-secondary": "#ffffff",
+                    "inverse-primary": "#bec6e0",
+                    "inverse-on-surface": "#eaf1ff",
+                    "surface-dim": "#cbdbf5",
+                    "surface-variant": "#d3e4fe",
+                    "surface-container-high": "#dce9ff",
+                    "on-tertiary": "#ffffff"
+            },
+            "borderRadius": {
+                    "DEFAULT": "0.125rem",
+                    "lg": "0.25rem",
+                    "xl": "0.5rem",
+                    "full": "0.75rem"
+            },
+            "spacing": {
+                    "margin-desktop": "32px",
+                    "lg": "24px",
+                    "sm": "8px",
+                    "xl": "40px",
+                    "max-width": "1440px",
+                    "xs": "4px",
+                    "margin-mobile": "16px",
+                    "md": "16px",
+                    "base": "4px",
+                    "gutter": "24px"
+            },
+            "fontFamily": {
+                    "headline-md": ["Inter"],
+                    "label-md": ["Inter"],
+                    "body-sm": ["Inter"],
+                    "headline-lg": ["Inter"],
+                    "headline-lg-mobile": ["Inter"],
+                    "body-md": ["Inter"],
+                    "code-sm": ["JetBrains Mono"],
+                    "display-lg": ["Inter"],
+                    "body-lg": ["Inter"]
+            },
+            "fontSize": {
+                    "headline-md": ["24px", {"lineHeight": "32px", "fontWeight": "600"}],
+                    "label-md": ["12px", {"lineHeight": "16px", "letterSpacing": "0.05em", "fontWeight": "600"}],
+                    "body-sm": ["14px", {"lineHeight": "20px", "fontWeight": "400"}],
+                    "headline-lg": ["32px", {"lineHeight": "40px", "letterSpacing": "-0.01em", "fontWeight": "600"}],
+                    "headline-lg-mobile": ["24px", {"lineHeight": "32px", "fontWeight": "600"}],
+                    "body-md": ["16px", {"lineHeight": "24px", "fontWeight": "400"}],
+                    "code-sm": ["13px", {"lineHeight": "20px", "fontWeight": "400"}],
+                    "display-lg": ["48px", {"lineHeight": "56px", "letterSpacing": "-0.02em", "fontWeight": "700"}],
+                    "body-lg": ["18px", {"lineHeight": "28px", "fontWeight": "400"}]
+            }
+          },
+        },
+      }
+    </script>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+        .bento-grid {
+            display: grid;
+            grid-template-columns: repeat(12, 1fr);
+            gap: 1.5rem;
+        }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.7);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(226, 232, 240, 0.8);
+        }
+    </style>
+</head>
+<body class="bg-background text-on-background font-body-md selection:bg-secondary-fixed selection:text-on-secondary-fixed overflow-x-hidden">
+<!-- Top Navigation Bar -->
+<nav class="fixed top-0 z-50 w-full bg-surface-container-lowest border-b border-outline-variant">
+<div class="flex justify-between items-center w-full px-margin-desktop max-w-max-width mx-auto h-16">
+<div class="flex items-center gap-xl">
+<span class="font-headline-md text-headline-md font-extrabold text-primary tracking-tight">NexusPay</span>
+<div class="hidden md:flex gap-lg items-center">
+<a class="text-secondary font-bold border-b-2 border-secondary pb-1 font-body-md text-body-md" href="#">Dashboard</a>
+<a class="text-on-surface-variant font-medium hover:text-secondary transition-colors duration-200 font-body-md text-body-md" href="#">Transactions</a>
+<a class="text-on-surface-variant font-medium hover:text-secondary transition-colors duration-200 font-body-md text-body-md" href="#">Developers</a>
+<a class="text-on-surface-variant font-medium hover:text-secondary transition-colors duration-200 font-body-md text-body-md" href="#">Health</a>
+</div>
+</div>
+<div class="flex items-center gap-md">
+<button class="hidden lg:flex items-center text-on-surface-variant hover:text-secondary px-md py-xs font-label-md">Support</button>
+<div class="flex gap-sm">
+<span class="material-symbols-outlined p-xs cursor-pointer text-on-surface-variant hover:text-secondary transition-all">notifications</span>
+<span class="material-symbols-outlined p-xs cursor-pointer text-on-surface-variant hover:text-secondary transition-all">settings</span>
+</div>
+<div class="w-8 h-8 rounded-full overflow-hidden border border-outline-variant">
+<img class="w-full h-full object-cover" data-alt="A professional headshot of a business executive in a high-tech corporate environment, soft lighting, clean professional background, sharp focus, consistent with the light-mode financial theme of NexusPay." src="https://lh3.googleusercontent.com/aida-public/AB6AXuD-PrHr-tAopjiiQJonq5wdF8_pO3gAjN8LXD0e_UWdY3yhUVhhbXLloX0z22zZ1LV8sQl0fWCCxpCiBVHWdua5XooT-TzMlEiY7rh2jg8GABbM-Kec3B8K6JEa3QFmxfusFNtUquLFF2dU6h1MDyWx7ZAl32GyqZ8jF8pPmU4vwhb-fj3wuERhLBjfRsxeaWia8nBzCaUNqM9JxpwVV_ACb87aji-WVgJ0cqKRvyr-vuJqCEKswaYdhuMNbGxA-Dj5io5fWET8k9E"/>
+</div>
+</div>
+</div>
+</nav>
+<main class="pt-16">
+<!-- Hero Section -->
+<section class="relative overflow-hidden bg-surface-container-low py-32 px-margin-mobile md:px-margin-desktop">
+<!-- Animated Background Placeholder -->
+
+<div class="relative z-10 max-w-max-width mx-auto flex flex-col items-center text-center">
+<div class="inline-flex items-center gap-xs px-md py-1 bg-secondary-container text-on-secondary-container rounded-full mb-lg animate-pulse">
+<span class="material-symbols-outlined text-[18px]">verified_user</span>
+<span class="font-label-md text-label-md">SOC2 Type II Certified</span>
+</div>
+<h1 class="font-display-lg text-display-lg text-on-background max-w-4xl tracking-tight mb-md">
+                    Billion-transaction scale <br class="hidden md:block"/>
+<span class="text-secondary">for the modern enterprise.</span>
+</h1>
+<p class="font-body-lg text-body-lg text-on-surface-variant max-w-2xl mb-xl">
+                    High-volume payment infrastructure engineered for reliability. Secure load balancing, multi-region failover, and millisecond latency for the world's most demanding financial flows.
+                </p>
+<div class="flex flex-col sm:flex-row gap-md">
+<button class="px-xl h-14 bg-primary text-on-primary rounded-xl font-headline-md text-headline-md flex items-center justify-center hover:bg-on-surface-variant transition-all active:scale-95 shadow-lg">
+                        Get Started
+                    </button>
+<button class="px-xl h-14 border border-outline text-on-surface font-headline-md text-headline-md flex items-center justify-center hover:bg-surface-variant transition-all rounded-xl">
+                        View Documentation
+                    </button>
+</div>
+</div>
+</section>
+<!-- KPI / Social Proof -->
+<section class="bg-surface-container-lowest border-y border-outline-variant py-xl">
+<div class="max-w-max-width mx-auto px-margin-desktop grid grid-cols-2 md:grid-cols-4 gap-xl">
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface-variant uppercase tracking-widest">Uptime</span>
+<span class="font-headline-lg text-headline-lg text-on-surface">99.999%</span>
+</div>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface-variant uppercase tracking-widest">TPS Peak</span>
+<span class="font-headline-lg text-headline-lg text-on-surface">150k+</span>
+</div>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface-variant uppercase tracking-widest">Global Regions</span>
+<span class="font-headline-lg text-headline-lg text-on-surface">24</span>
+</div>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface-variant uppercase tracking-widest">Fraud Prevention</span>
+<span class="font-headline-lg text-headline-lg text-on-surface">&lt;0.01%</span>
+</div>
+</div>
+</section>
+<!-- Features Bento Grid -->
+<section class="py-32 px-margin-mobile md:px-margin-desktop max-w-max-width mx-auto">
+<div class="flex flex-col mb-20 text-left">
+<h2 class="font-headline-lg text-headline-lg text-on-surface mb-xs">Engineered for Reliability</h2>
+<p class="text-on-surface-variant font-body-md text-body-md">Advanced primitives for developer-first financial engineering.</p>
+</div>
+<div class="bento-grid">
+<!-- Dashboard Preview -->
+<div class="col-span-12 lg:col-span-8 glass-card rounded-xl p-lg overflow-hidden flex flex-col">
+<div class="flex justify-between items-center mb-xl">
+<div>
+<h3 class="font-headline-md text-headline-md text-on-surface">Real-time Monitoring</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Live transaction analytics across 12 clusters.</p>
+</div>
+<div class="flex gap-sm">
+<span class="px-sm py-xs bg-tertiary-container text-on-tertiary-container rounded-lg font-label-md text-label-md flex items-center gap-xs">
+<span class="w-2 h-2 rounded-full bg-on-tertiary-container animate-pulse"></span>
+                                Healthy
+                            </span>
+</div>
+</div>
+<div class="flex-grow min-h-[300px] bg-on-primary-fixed rounded-lg p-md">
+<div class="flex flex-col gap-md h-full">
+<div class="flex justify-between items-end border-b border-on-primary-fixed-variant pb-md">
+<div class="flex gap-base items-end h-32">
+<div class="w-8 bg-secondary rounded-t-sm" style="height: 60%"></div>
+<div class="w-8 bg-secondary rounded-t-sm" style="height: 85%"></div>
+<div class="w-8 bg-secondary rounded-t-sm" style="height: 45%"></div>
+<div class="w-8 bg-secondary rounded-t-sm" style="height: 95%"></div>
+<div class="w-8 bg-secondary rounded-t-sm" style="height: 70%"></div>
+<div class="w-8 bg-secondary rounded-t-sm" style="height: 80%"></div>
+<div class="w-8 bg-secondary rounded-t-sm" style="height: 100%"></div>
+</div>
+<div class="text-right">
+<span class="block font-code-sm text-on-primary-fixed-variant text-label-md">LATENCY (P99)</span>
+<span class="text-on-primary font-headline-md text-headline-md">12.4ms</span>
+</div>
+</div>
+<div class="grid grid-cols-2 gap-md flex-grow">
+<div class="bg-primary-container rounded border border-on-primary-fixed-variant p-sm">
+<span class="text-on-primary-fixed-variant font-label-md block mb-xs">NODE_STATUS</span>
+<div class="flex gap-xs flex-wrap">
+<div class="w-3 h-3 bg-tertiary-fixed-dim rounded-full"></div>
+<div class="w-3 h-3 bg-tertiary-fixed-dim rounded-full"></div>
+<div class="w-3 h-3 bg-tertiary-fixed-dim rounded-full"></div>
+<div class="w-3 h-3 bg-tertiary-fixed-dim rounded-full"></div>
+<div class="w-3 h-3 bg-tertiary-fixed-dim rounded-full"></div>
+<div class="w-3 h-3 bg-error rounded-full animate-pulse"></div>
+</div>
+</div>
+<div class="bg-primary-container rounded border border-on-primary-fixed-variant p-sm">
+<span class="text-on-primary-fixed-variant font-label-md block mb-xs">TRAFFIC_SOURCE</span>
+<span class="text-on-primary font-code-sm">US-EAST-1 (64%)</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Global Scale -->
+<div class="col-span-12 lg:col-span-4 bg-secondary-container text-on-secondary-container rounded-xl p-lg flex flex-col justify-between relative overflow-hidden">
+<div class="relative z-10">
+<h3 class="font-headline-md text-headline-md mb-xs">Global Scale</h3>
+<p class="font-body-sm text-body-sm opacity-90">Native multi-currency support with zero-conversion friction across 180 countries.</p>
+</div>
+<div class="mt-xl relative h-48">
+<img class="w-full h-full object-contain filter brightness-0 invert opacity-40" data-location="world" src="https://lh3.googleusercontent.com/aida-public/AB6AXuB78_dYUSWIYdMhgvJg7onWbSN54i-AkpW8w4O_vAs8E_WwfHuPba7Eo2MqSPaDVedNOfaR0xdZn73xn_kClqNfgGFMOfFclG6JR6ZMQZuqKxvN7MADEJeY9EhDKMxRHrEGCahqzNkKMoCDrT95bGzzAMmuO8ewfZ2sDaamRyRaryfY5WhbdrCXYk4JyMDcRWcXPgQ2OX03NDXWQHHoNvwMCNXioE9hshCByi1IgdTnG2mzJD_0QW9roRn_9leGDiOxPCUlJxRhlKw"/>
+<div class="absolute inset-0 flex items-center justify-center">
+<span class="material-symbols-outlined text-[64px] animate-bounce">public</span>
+</div>
+</div>
+</div>
+<!-- API Card -->
+<div class="col-span-12 md:col-span-6 glass-card rounded-xl p-lg border-l-4 border-l-secondary">
+<div class="flex items-center gap-md mb-md">
+<span class="material-symbols-outlined text-secondary text-[32px]">code</span>
+<h3 class="font-headline-md text-headline-md text-on-surface">Developer First</h3>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant mb-lg">REST and GraphQL APIs built for maximum throughput. Comprehensive SDKs for Node, Go, Python, and Rust.</p>
+<div class="bg-on-background rounded-lg p-md font-code-sm text-code-sm text-on-primary overflow-x-auto">
+<pre><code><span class="text-tertiary-fixed-dim">const</span> nexus = <span class="text-secondary-fixed-dim">new</span> Nexus(<span class="text-surface-variant">'nx_key_123'</span>);
+<span class="text-tertiary-fixed-dim">await</span> nexus.transactions.create({
+  amount: <span class="text-secondary-fixed-dim">10000</span>,
+  currency: <span class="text-surface-variant">'USD'</span>,
+  meta: { cluster: <span class="text-surface-variant">'shard-01'</span> }
+});</code></pre>
+</div>
+</div>
+<!-- Security Card -->
+<div class="col-span-12 md:col-span-6 glass-card rounded-xl p-lg">
+<div class="flex items-center gap-md mb-md">
+<span class="material-symbols-outlined text-secondary text-[32px]">security</span>
+<h3 class="font-headline-md text-headline-md text-on-surface">Security &amp; Compliance</h3>
+</div>
+<div class="grid grid-cols-2 gap-lg">
+<div class="flex flex-col gap-xs">
+<div class="flex items-center gap-xs text-on-surface">
+<span class="material-symbols-outlined text-secondary">check_circle</span>
+<span class="font-label-md">PCI-DSS Level 1</span>
+</div>
+<p class="text-body-sm text-on-surface-variant">The highest level of security standard for payments.</p>
+</div>
+<div class="flex flex-col gap-xs">
+<div class="flex items-center gap-xs text-on-surface">
+<span class="material-symbols-outlined text-secondary">check_circle</span>
+<span class="font-label-md">GDPR Compliant</span>
+</div>
+<p class="text-body-sm text-on-surface-variant">Strict data sovereignty and privacy controls.</p>
+</div>
+<div class="flex flex-col gap-xs">
+<div class="flex items-center gap-xs text-on-surface">
+<span class="material-symbols-outlined text-secondary">check_circle</span>
+<span class="font-label-md">ISO 27001</span>
+</div>
+<p class="text-body-sm text-on-surface-variant">Global standard for information security management.</p>
+</div>
+<div class="flex flex-col gap-xs">
+<div class="flex items-center gap-xs text-on-surface">
+<span class="material-symbols-outlined text-secondary">check_circle</span>
+<span class="font-label-md">HSM Storage</span>
+</div>
+<p class="text-body-sm text-on-surface-variant">Hardware-backed encryption for all sensitive keys.</p>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- CTA Section -->
+<section class="py-xl bg-on-background relative overflow-hidden">
+
+<div class="relative z-10 max-w-max-width mx-auto px-margin-desktop py-32 text-center text-on-primary">
+<h2 class="font-display-lg text-display-lg mb-md">Ready to scale?</h2>
+<p class="font-body-lg text-body-lg text-outline-variant max-w-2xl mx-auto mb-xl">Join the world's leading platforms already using NexusPay to handle their most critical financial operations.</p>
+<div class="flex justify-center gap-md">
+<button class="bg-secondary px-xl py-md rounded-xl font-headline-md text-headline-md hover:bg-on-secondary-fixed-variant transition-all">Create Account</button>
+<button class="border border-outline-variant px-xl py-md rounded-xl font-headline-md text-headline-md hover:bg-primary-container transition-all">Talk to Sales</button>
+</div>
+</div>
+</section>
+</main>
+<!-- Footer -->
+<footer class="bg-surface-container-highest border-t border-outline-variant">
+<div class="w-full py-xl px-margin-desktop max-w-max-width mx-auto flex flex-col md:flex-row justify-between items-center gap-lg">
+<div class="flex flex-col items-center md:items-start gap-xs">
+<span class="font-headline-md text-headline-md text-primary font-extrabold tracking-tight">NexusPay</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">© 2024 NexusPay Infrastructure. SOC2 Type II Certified.</span>
+</div>
+<div class="flex flex-wrap justify-center gap-xl">
+<a class="text-on-surface-variant hover:underline hover:text-secondary font-body-sm text-body-sm" href="#">Legal</a>
+<a class="text-on-surface-variant hover:underline hover:text-secondary font-body-sm text-body-sm" href="#">Privacy</a>
+<a class="text-on-surface-variant hover:underline hover:text-secondary font-body-sm text-body-sm" href="#">Security</a>
+<a class="text-on-surface-variant hover:underline hover:text-secondary font-body-sm text-body-sm" href="#">Uptime</a>
+</div>
+<div class="flex gap-md">
+<span class="material-symbols-outlined cursor-pointer text-on-surface-variant hover:text-secondary">rss_feed</span>
+<span class="material-symbols-outlined cursor-pointer text-on-surface-variant hover:text-secondary">terminal</span>
+</div>
+</div>
+</footer>
+<script>
+        // Micro-interactions and subtle scroll effects
+        document.addEventListener('DOMContentLoaded', () => {
+            const observerOptions = {
+                threshold: 0.1
+            };
+
+            const observer = new IntersectionObserver((entries) => {
+                entries.forEach(entry => {
+                    if (entry.isIntersecting) {
+                        entry.target.classList.add('opacity-100', 'translate-y-0');
+                        entry.target.classList.remove('opacity-0', 'translate-y-8');
+                    }
+                });
+            }, observerOptions);
+
+            document.querySelectorAll('.bento-grid > div').forEach(card => {
+                card.classList.add('transition-all', 'duration-700', 'opacity-0', 'translate-y-8');
+                observer.observe(card);
+            });
+        });
+
+        // Fake Data Stream for Monitoring Card
+        const nodes = document.querySelectorAll('.bg-tertiary-fixed-dim, .bg-error');
+        setInterval(() => {
+            const randomNode = nodes[Math.floor(Math.random() * nodes.length)];
+            const originalColor = randomNode.classList.contains('bg-error') ? 'bg-error' : 'bg-tertiary-fixed-dim';
+            randomNode.classList.remove(originalColor);
+            randomNode.classList.add('bg-secondary-fixed-dim');
+            setTimeout(() => {
+                randomNode.classList.remove('bg-secondary-fixed-dim');
+                randomNode.classList.add(originalColor);
+            }, 100);
+        }, 800);
+    </script>
+</body></html>

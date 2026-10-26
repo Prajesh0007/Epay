@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Security &amp; Compliance | NexusPay</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&amp;family=JetBrains+Mono:wght@400&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "on-background": "#0b1c30",
+                        "tertiary-fixed": "#6ffbbe",
+                        "secondary-fixed": "#d8e2ff",
+                        "background": "#f8f9ff",
+                        "outline-variant": "#c6c6cd",
+                        "surface-container-lowest": "#ffffff",
+                        "primary": "#000000",
+                        "surface-container-highest": "#d3e4fe",
+                        "primary-container": "#131b2e",
+                        "on-primary-container": "#7c839b",
+                        "error": "#ba1a1a",
+                        "tertiary-container": "#002113",
+                        "on-error": "#ffffff",
+                        "on-error-container": "#93000a",
+                        "on-secondary-fixed-variant": "#004395",
+                        "secondary-fixed-dim": "#adc6ff",
+                        "surface-container-high": "#dce9ff",
+                        "surface-container": "#e5eeff",
+                        "inverse-on-surface": "#eaf1ff",
+                        "on-primary-fixed-variant": "#3f465c",
+                        "on-primary": "#ffffff",
+                        "secondary": "#0058be",
+                        "on-surface-variant": "#45464d",
+                        "surface": "#f8f9ff",
+                        "outline": "#76777d",
+                        "tertiary": "#000000",
+                        "on-tertiary-fixed": "#002113",
+                        "surface-tint": "#565e74",
+                        "inverse-surface": "#213145",
+                        "primary-fixed": "#dae2fd",
+                        "on-secondary": "#ffffff",
+                        "on-surface": "#0b1c30",
+                        "surface-variant": "#d3e4fe",
+                        "on-tertiary": "#ffffff",
+                        "on-secondary-fixed": "#001a42",
+                        "error-container": "#ffdad6",
+                        "primary-fixed-dim": "#bec6e0",
+                        "surface-bright": "#f8f9ff",
+                        "on-primary-fixed": "#131b2e",
+                        "inverse-primary": "#bec6e0",
+                        "tertiary-fixed-dim": "#4edea3",
+                        "on-secondary-container": "#fefcff",
+                        "on-tertiary-fixed-variant": "#005236",
+                        "on-tertiary-container": "#009668",
+                        "surface-container-low": "#eff4ff",
+                        "surface-dim": "#cbdbf5",
+                        "secondary-container": "#2170e4"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.125rem",
+                        "lg": "0.25rem",
+                        "xl": "0.5rem",
+                        "full": "0.75rem"
+                    },
+                    "spacing": {
+                        "max-width": "1440px",
+                        "lg": "24px",
+                        "margin-desktop": "32px",
+                        "xs": "4px",
+                        "md": "16px",
+                        "base": "4px",
+                        "xl": "40px",
+                        "gutter": "24px",
+                        "sm": "8px",
+                        "margin-mobile": "16px"
+                    },
+                    "fontFamily": {
+                        "label-md": ["Inter"],
+                        "headline-md": ["Inter"],
+                        "headline-lg-mobile": ["Inter"],
+                        "body-md": ["Inter"],
+                        "headline-lg": ["Inter"],
+                        "display-lg": ["Inter"],
+                        "body-sm": ["Inter"],
+                        "body-lg": ["Inter"],
+                        "code-sm": ["JetBrains Mono"]
+                    },
+                    "fontSize": {
+                        "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.05em", "fontWeight": "600" }],
+                        "headline-md": ["24px", { "lineHeight": "32px", "fontWeight": "600" }],
+                        "headline-lg-mobile": ["24px", { "lineHeight": "32px", "fontWeight": "600" }],
+                        "body-md": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+                        "headline-lg": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+                        "display-lg": ["48px", { "lineHeight": "56px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+                        "body-sm": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+                        "body-lg": ["18px", { "lineHeight": "28px", "fontWeight": "400" }],
+                        "code-sm": ["13px", { "lineHeight": "20px", "fontWeight": "400" }]
+                    }
+                },
+            },
+        }
+    </script>
+<style>
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.7);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(226, 232, 240, 0.8);
+        }
+        .code-block {
+            background-color: #0F172A; /* Dark mode container as per guidelines */
+            color: #e2e8f0;
+        }
+    </style>
+</head>
+<body class="bg-background text-on-background antialiased min-h-screen flex flex-col md:flex-row">
+<!-- SideNavBar (Desktop) -->
+<nav class="hidden md:flex flex-col p-md space-y-base bg-surface-container-low dark:bg-surface-dim text-secondary dark:text-secondary-fixed-dim h-screen w-64 fixed left-0 top-0 border-r border-outline-variant flat no shadows">
+<div class="mb-lg">
+<h1 class="font-headline-md text-headline-md text-primary">Nexus Gateway</h1>
+<p class="font-label-md text-label-md text-on-surface-variant mt-xs">v4.2.0-stable</p>
+</div>
+<div class="flex-grow space-y-sm">
+<a class="flex items-center space-x-sm px-sm py-xs text-on-surface-variant hover:bg-surface-variant rounded-xl hover:bg-surface-container-high transition-all scale-95 duration-75" href="#">
+<span class="material-symbols-outlined" data-icon="dashboard">dashboard</span>
+<span class="font-label-md text-label-md">Overview</span>
+</a>
+<a class="flex items-center space-x-sm px-sm py-xs text-on-surface-variant hover:bg-surface-variant rounded-xl hover:bg-surface-container-high transition-all scale-95 duration-75" href="#">
+<span class="material-symbols-outlined" data-icon="payments">payments</span>
+<span class="font-label-md text-label-md">Payments</span>
+</a>
+<a class="flex items-center space-x-sm px-sm py-xs text-on-surface-variant hover:bg-surface-variant rounded-xl hover:bg-surface-container-high transition-all scale-95 duration-75" href="#">
+<span class="material-symbols-outlined" data-icon="account_balance_wallet">account_balance_wallet</span>
+<span class="font-label-md text-label-md">Balances</span>
+</a>
+<a class="flex items-center space-x-sm px-sm py-xs bg-secondary-container text-on-secondary-container rounded-xl hover:bg-surface-container-high transition-all scale-95 duration-75" href="#">
+<span class="material-symbols-outlined" data-icon="code" style="font-variation-settings: 'FILL' 1;">code</span>
+<span class="font-label-md text-label-md">API Keys</span>
+</a>
+<a class="flex items-center space-x-sm px-sm py-xs text-on-surface-variant hover:bg-surface-variant rounded-xl hover:bg-surface-container-high transition-all scale-95 duration-75" href="#">
+<span class="material-symbols-outlined" data-icon="terminal">terminal</span>
+<span class="font-label-md text-label-md">Logs</span>
+</a>
+</div>
+<div class="mt-auto space-y-sm">
+<button class="w-full bg-primary text-on-primary font-label-md text-label-md py-xs rounded-DEFAULT border border-primary hover:opacity-90 transition-opacity">Generate API Key</button>
+<div class="pt-sm border-t border-outline-variant space-y-xs">
+<a class="flex items-center space-x-sm px-sm py-xs text-on-surface-variant hover:bg-surface-variant rounded-xl transition-all" href="#">
+<span class="material-symbols-outlined text-sm" data-icon="menu_book">menu_book</span>
+<span class="font-label-md text-label-md">Docs</span>
+</a>
+<a class="flex items-center space-x-sm px-sm py-xs text-on-surface-variant hover:bg-surface-variant rounded-xl transition-all" href="#">
+<span class="material-symbols-outlined text-sm" data-icon="help_outline">help_outline</span>
+<span class="font-label-md text-label-md">Help</span>
+</a>
+</div>
+</div>
+</nav>
+<!-- Main Content Area -->
+<main class="flex-grow md:ml-64 flex flex-col min-h-screen relative">
+<!-- TopNavBar (Desktop) -->
+<header class="hidden md:flex justify-between items-center w-full px-margin-desktop max-w-max-width mx-auto h-16 bg-surface-container-lowest dark:bg-surface-container-low text-secondary dark:text-secondary-fixed border-b border-outline-variant dark:border-outline docked full-width top-0 flat no shadows z-10">
+<div class="flex items-center space-x-lg">
+<span class="font-headline-md text-headline-md font-bold text-primary dark:text-on-primary-fixed">NexusPay</span>
+<nav class="flex space-x-md">
+<a class="text-on-surface-variant font-medium font-body-md text-body-md hover:text-secondary transition-colors duration-200 active:opacity-80" href="#">Dashboard</a>
+<a class="text-on-surface-variant font-medium font-body-md text-body-md hover:text-secondary transition-colors duration-200 active:opacity-80" href="#">Transactions</a>
+<a class="text-secondary font-bold border-b-2 border-secondary pb-1 font-body-md text-body-md hover:text-secondary transition-colors duration-200 active:opacity-80" href="#">Developers</a>
+<a class="text-on-surface-variant font-medium font-body-md text-body-md hover:text-secondary transition-colors duration-200 active:opacity-80" href="#">Health</a>
+</nav>
+</div>
+<div class="flex items-center space-x-sm">
+<div class="relative">
+<span class="material-symbols-outlined absolute left-2 top-1/2 -translate-y-1/2 text-on-surface-variant text-sm">search</span>
+<input class="pl-8 pr-2 py-1 text-sm border border-outline-variant rounded-DEFAULT focus:border-secondary focus:ring-1 focus:ring-secondary bg-surface-container-lowest font-body-sm w-48" placeholder="Search resources..." type="text"/>
+</div>
+<button class="p-xs text-on-surface-variant hover:bg-surface-variant rounded-full transition-colors"><span class="material-symbols-outlined" data-icon="notifications">notifications</span></button>
+<button class="p-xs text-on-surface-variant hover:bg-surface-variant rounded-full transition-colors"><span class="material-symbols-outlined" data-icon="settings">settings</span></button>
+<button class="font-label-md text-label-md text-primary hover:underline ml-xs">Support</button>
+<img alt="Merchant Profile" class="w-8 h-8 rounded-full border border-outline-variant ml-sm object-cover" data-alt="A small, professional avatar image of a user profile picture, high contrast, corporate minimalist style, sharp edges, clean white background, conveying trust and security." src="https://lh3.googleusercontent.com/aida-public/AB6AXuB-YQkvgQfbUZW6BE91Dzq9WoXuljwunosFw3aV1sYvk-YU3xJoKfpv68dA3KZ0tuPUSA0mc9dxn3i1hj3dw5Qwb90qkZSENnkaEDd9F9I72ms8YPmhJ9y9kfGHOPdJzk8LopuJimsuEuU3LkxjFqqBGXp3ndhPHW_nOQ77yTP9fOARdbRR1cbPYgTCj8qhJ_ojj4ir31_i3WohB2ld1Q66jY6NGggNDg8dD9b-mwr9X1fD8r7pxKbWZbSzHEJrTBZIQHtfacH-l1Y"/>
+</div>
+</header>
+<!-- Page Content -->
+<div class="flex-grow px-margin-mobile md:px-margin-desktop py-lg max-w-max-width mx-auto w-full">
+<div class="mb-lg flex justify-between items-end">
+<div>
+<h2 class="font-display-lg text-display-lg text-primary tracking-tight">Security &amp; Compliance</h2>
+<p class="font-body-lg text-body-lg text-on-surface-variant mt-xs">Manage API keys, webhooks, and view your infrastructure security posture.</p>
+</div>
+<div class="flex items-center space-x-sm bg-surface-container-low p-xs rounded-lg border border-outline-variant">
+<button class="px-md py-xs rounded-DEFAULT bg-surface-container-lowest border border-outline-variant shadow-sm font-label-md text-label-md text-primary">Live Data</button>
+<button class="px-md py-xs rounded-DEFAULT text-on-surface-variant hover:bg-surface-variant font-label-md text-label-md transition-colors">Test Data</button>
+</div>
+</div>
+<!-- Bento Grid Layout -->
+<div class="grid grid-cols-1 md:grid-cols-12 gap-lg">
+<!-- API Keys Card (Spans 8 columns) -->
+<div class="col-span-1 md:col-span-8 bg-surface-container-lowest rounded-xl border border-outline-variant p-md shadow-sm">
+<div class="flex justify-between items-center mb-md border-b border-outline-variant pb-xs">
+<h3 class="font-headline-md text-headline-md text-primary flex items-center gap-2"><span class="material-symbols-outlined text-secondary">vpn_key</span> API Keys</h3>
+<button class="bg-secondary text-on-secondary font-label-md text-label-md px-sm py-xs rounded-DEFAULT hover:opacity-90 transition-opacity flex items-center gap-1"><span class="material-symbols-outlined text-sm">add</span> Create Key</button>
+</div>
+<div class="space-y-sm">
+<!-- Secret Key Row -->
+<div class="flex flex-col md:flex-row justify-between items-start md:items-center p-sm rounded-lg hover:bg-surface-container-low transition-colors border border-transparent hover:border-outline-variant">
+<div class="mb-2 md:mb-0">
+<p class="font-label-md text-label-md text-primary">Standard Secret Key</p>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Created on Oct 12, 2023 • Last used 2m ago</p>
+</div>
+<div class="flex items-center space-x-xs w-full md:w-auto">
+<code class="font-code-sm text-code-sm code-block px-sm py-xs rounded-DEFAULT flex-grow md:flex-grow-0 min-w-[200px] text-center">sk_live_••••••••••••••••4f92</code>
+<button class="p-xs text-on-surface-variant hover:text-secondary hover:bg-surface-variant rounded-DEFAULT transition-colors" title="Reveal"><span class="material-symbols-outlined text-sm">visibility</span></button>
+<button class="p-xs text-on-surface-variant hover:text-secondary hover:bg-surface-variant rounded-DEFAULT transition-colors" title="Copy"><span class="material-symbols-outlined text-sm">content_copy</span></button>
+<button class="p-xs text-error hover:bg-error-container rounded-DEFAULT transition-colors ml-2 border border-transparent hover:border-error" title="Revoke"><span class="material-symbols-outlined text-sm">block</span></button>
+</div>
+</div>
+<!-- Publishable Key Row -->
+<div class="flex flex-col md:flex-row justify-between items-start md:items-center p-sm rounded-lg hover:bg-surface-container-low transition-colors border border-transparent hover:border-outline-variant">
+<div class="mb-2 md:mb-0">
+<p class="font-label-md text-label-md text-primary">Publishable Key</p>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Created on Oct 12, 2023</p>
+</div>
+<div class="flex items-center space-x-xs w-full md:w-auto">
+<code class="font-code-sm text-code-sm code-block px-sm py-xs rounded-DEFAULT flex-grow md:flex-grow-0 min-w-[200px] text-center">pk_live_8a9b2c3d4e5f6g7h</code>
+<button class="p-xs text-on-surface-variant hover:text-secondary hover:bg-surface-variant rounded-DEFAULT transition-colors" title="Copy"><span class="material-symbols-outlined text-sm">content_copy</span></button>
+</div>
+</div>
+</div>
+</div>
+<!-- Trust Score & Compliance (Spans 4 columns) -->
+<div class="col-span-1 md:col-span-4 bg-surface-container-low rounded-xl border border-outline-variant p-md relative overflow-hidden flex flex-col justify-between">
+<!-- Abstract Background Pattern -->
+<div class="absolute inset-0 opacity-30 z-0 bg-cover bg-center" data-alt="A subtle, highly technical geometric pattern representing data security grids, intersecting fine white lines on a very light slate blue background, minimalist, abstract, conveying precision and corporate trust." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuBftXRsXP9YvA08hZISc1Nhca_EoKVSNPzV4AJDn6nn2HuPyyutXnWV3Q8nUFIvLMt8pKg1bVZo2S133Np8O1MghuxsUPleKikXQbfx-CoKXMhdy-nlPjINnrp3rU3R3q9F_nFm29vEbQ_7fdqERjpcMeIKGplYoW016tBgT3iCMu_qv4YgVG2iGnREaPP037wEws7mW6wdhGDgMjkBEdZVZfHUP3xc7MJ985x5RJFJDXOla2L0sSJVoBCytRle94qhT8yRys6q8Xg')"></div>
+<div class="relative z-10">
+<div class="flex justify-between items-start mb-md">
+<h3 class="font-headline-md text-headline-md text-primary flex items-center gap-2"><span class="material-symbols-outlined text-tertiary-container">verified_user</span> Trust Score</h3>
+<span class="bg-tertiary-fixed-dim text-on-tertiary-fixed-variant font-label-md text-label-md px-2 py-1 rounded-full border border-tertiary-fixed">Excellent</span>
+</div>
+<div class="mb-lg">
+<div class="flex items-end gap-2">
+<span class="font-display-lg text-display-lg text-primary">99.9%</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant mb-2">Secure Requests</span>
+</div>
+<div class="w-full bg-outline-variant h-1 mt-2 rounded-full overflow-hidden">
+<div class="bg-tertiary-fixed-dim h-full w-[99.9%]"></div>
+</div>
+</div>
+</div>
+<div class="relative z-10 space-y-xs">
+<div class="flex justify-between items-center p-xs bg-surface-container-lowest rounded border border-outline-variant">
+<span class="font-label-md text-label-md text-primary">SOC2 Type II</span>
+<span class="material-symbols-outlined text-tertiary-fixed-dim text-sm" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+</div>
+<div class="flex justify-between items-center p-xs bg-surface-container-lowest rounded border border-outline-variant">
+<span class="font-label-md text-label-md text-primary">PCI-DSS Level 1</span>
+<span class="material-symbols-outlined text-tertiary-fixed-dim text-sm" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+</div>
+</div>
+</div>
+<!-- Webhooks (Spans 6 columns) -->
+<div class="col-span-1 md:col-span-6 bg-surface-container-lowest rounded-xl border border-outline-variant p-md shadow-sm">
+<div class="flex justify-between items-center mb-md border-b border-outline-variant pb-xs">
+<h3 class="font-headline-md text-headline-md text-primary flex items-center gap-2"><span class="material-symbols-outlined text-secondary">webhook</span> Webhook Endpoints</h3>
+<button class="text-secondary font-label-md text-label-md hover:underline">Add Endpoint</button>
+</div>
+<div class="space-y-sm">
+<div class="p-sm border border-outline-variant rounded-lg">
+<div class="flex justify-between items-start mb-2">
+<div>
+<code class="font-code-sm text-code-sm text-primary">https://api.yourdomain.com/nexus-hook</code>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1">Listening for: <code>payment.succeeded</code>, <code>payment.failed</code></p>
+</div>
+<span class="bg-tertiary-fixed-dim text-on-tertiary-fixed-variant font-label-md text-xs px-2 py-0.5 rounded-full">Active</span>
+</div>
+<div class="flex items-center gap-2 mt-sm pt-sm border-t border-outline-variant">
+<span class="font-label-md text-label-md text-on-surface-variant">Secret:</span>
+<code class="font-code-sm text-code-sm code-block px-2 py-0.5 rounded text-xs flex-grow text-center">whsec_••••••••••••••••882a</code>
+<button class="text-on-surface-variant hover:text-secondary transition-colors" title="Rotate Secret"><span class="material-symbols-outlined text-sm">autorenew</span></button>
+</div>
+</div>
+</div>
+</div>
+<!-- IP Whitelisting (Spans 6 columns) -->
+<div class="col-span-1 md:col-span-6 bg-surface-container-lowest rounded-xl border border-outline-variant p-md shadow-sm">
+<div class="flex justify-between items-center mb-md border-b border-outline-variant pb-xs">
+<h3 class="font-headline-md text-headline-md text-primary flex items-center gap-2"><span class="material-symbols-outlined text-secondary">lan</span> IP Whitelisting</h3>
+<div class="flex items-center gap-2">
+<span class="font-label-md text-label-md text-on-surface-variant">Enforce</span>
+<!-- Custom Toggle Switch -->
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox" value=""/>
+<div class="w-9 h-5 bg-outline-variant peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-outline-variant after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-secondary"></div>
+</label>
+</div>
+</div>
+<div class="flex gap-2 mb-md">
+<input class="flex-grow border border-outline-variant rounded-DEFAULT px-sm py-xs font-code-sm text-code-sm focus:border-secondary focus:ring-1 focus:ring-secondary" placeholder="e.g. 192.168.1.1/24" type="text"/>
+<button class="bg-surface-container-high text-primary border border-outline-variant px-sm py-xs rounded-DEFAULT font-label-md text-label-md hover:bg-surface-variant transition-colors">Add Rule</button>
+</div>
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="border-b border-outline-variant text-on-surface-variant font-label-md text-xs uppercase tracking-wider">
+<th class="pb-2 font-medium">IP Range</th>
+<th class="pb-2 font-medium">Description</th>
+<th class="pb-2 font-medium text-right">Action</th>
+</tr>
+</thead>
+<tbody class="font-code-sm text-code-sm">
+<tr class="border-b border-outline-variant hover:bg-surface-container-low transition-colors">
+<td class="py-2 text-primary">203.0.113.0/24</td>
+<td class="py-2 font-body-sm text-body-sm text-on-surface-variant">Production Office</td>
+<td class="py-2 text-right"><button class="text-error hover:underline font-label-md text-xs">Remove</button></td>
+</tr>
+<tr class="hover:bg-surface-container-low transition-colors">
+<td class="py-2 text-primary">198.51.100.14</td>
+<td class="py-2 font-body-sm text-body-sm text-on-surface-variant">CI/CD Runner</td>
+<td class="py-2 text-right"><button class="text-error hover:underline font-label-md text-xs">Remove</button></td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+<!-- Footer -->
+<footer class="w-full py-xl px-margin-desktop max-w-max-width mx-auto flex justify-between items-center bg-surface-container-highest dark:bg-inverse-surface text-on-surface-variant dark:text-inverse-on-surface border-t border-outline-variant full-width bottom-0 flat no shadows mt-auto">
+<div class="flex items-center gap-2">
+<span class="font-headline-md text-headline-md text-primary">NexusPay</span>
+<span class="font-body-sm text-body-sm">© 2024 NexusPay Infrastructure. SOC2 Type II Certified.</span>
+</div>
+<nav class="flex space-x-md">
+<a class="font-body-sm text-body-sm text-on-surface-variant hover:underline hover:text-secondary opacity-100 transition-colors" href="#">Legal</a>
+<a class="font-body-sm text-body-sm text-on-surface-variant hover:underline hover:text-secondary opacity-100 transition-colors" href="#">Privacy</a>
+<a class="font-body-sm text-body-sm text-on-surface-variant hover:underline hover:text-secondary opacity-100 transition-colors" href="#">Security</a>
+<a class="font-body-sm text-body-sm text-on-surface-variant hover:underline hover:text-secondary opacity-100 transition-colors" href="#">Uptime</a>
+</nav>
+</footer>
+</main>
+</body></html>

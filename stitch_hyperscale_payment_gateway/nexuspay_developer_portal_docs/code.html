@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>NexusPay Developer Portal</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            "colors": {
+                    "on-surface-variant": "#45464d",
+                    "surface": "#f8f9ff",
+                    "secondary": "#0058be",
+                    "on-background": "#0b1c30",
+                    "on-secondary-fixed-variant": "#004395",
+                    "on-secondary-fixed": "#001a42",
+                    "on-tertiary-container": "#009668",
+                    "on-secondary-container": "#fefcff",
+                    "surface-tint": "#565e74",
+                    "surface-container": "#e5eeff",
+                    "on-primary-container": "#7c839b",
+                    "inverse-surface": "#213145",
+                    "on-error-container": "#93000a",
+                    "outline": "#76777d",
+                    "background": "#f8f9ff",
+                    "on-primary": "#ffffff",
+                    "secondary-fixed-dim": "#adc6ff",
+                    "surface-bright": "#f8f9ff",
+                    "error-container": "#ffdad6",
+                    "primary": "#000000",
+                    "secondary-fixed": "#d8e2ff",
+                    "on-primary-fixed": "#131b2e",
+                    "outline-variant": "#c6c6cd",
+                    "error": "#ba1a1a",
+                    "tertiary-fixed-dim": "#4edea3",
+                    "surface-container-lowest": "#ffffff",
+                    "on-surface": "#0b1c30",
+                    "on-tertiary-fixed-variant": "#005236",
+                    "primary-fixed-dim": "#bec6e0",
+                    "surface-container-low": "#eff4ff",
+                    "on-error": "#ffffff",
+                    "primary-fixed": "#dae2fd",
+                    "surface-container-lowest": "#ffffff",
+                    "on-error": "#ffffff",
+                    "primary-fixed": "#dae2fd",
+                    "surface-container-low": "#eff4ff",
+                    "tertiary": "#000000",
+                    "secondary-container": "#2170e4",
+                    "tertiary-fixed": "#6ffbbe",
+                    "on-tertiary-fixed": "#002113",
+                    "tertiary-container": "#002113",
+                    "on-primary-fixed-variant": "#3f465c",
+                    "on-secondary": "#ffffff",
+                    "inverse-primary": "#bec6e0",
+                    "inverse-on-surface": "#eaf1ff",
+                    "surface-dim": "#cbdbf5",
+                    "surface-variant": "#d3e4fe",
+                    "surface-container-high": "#dce9ff",
+                    "on-tertiary": "#ffffff"
+            },
+            "borderRadius": {
+                    "DEFAULT": "0.125rem",
+                    "lg": "0.25rem",
+                    "xl": "0.5rem",
+                    "full": "0.75rem"
+            },
+            "spacing": {
+                    "margin-desktop": "32px",
+                    "lg": "24px",
+                    "sm": "8px",
+                    "xl": "40px",
+                    "max-width": "1440px",
+                    "xs": "4px",
+                    "margin-mobile": "16px",
+                    "md": "16px",
+                    "base": "4px",
+                    "gutter": "24px"
+            },
+            "fontFamily": {
+                    "headline-md": ["Inter"],
+                    "label-md": ["Inter"],
+                    "body-sm": ["Inter"],
+                    "headline-lg": ["Inter"],
+                    "body-md": ["Inter"],
+                    "code-sm": ["JetBrains Mono"]
+            },
+            "fontSize": {
+                    "headline-md": ["24px", {"lineHeight": "32px", "fontWeight": "600"}],
+                    "label-md": ["12px", {"lineHeight": "16px", "letterSpacing": "0.05em", "fontWeight": "600"}],
+                    "body-sm": ["14px", {"lineHeight": "20px", "fontWeight": "400"}],
+                    "headline-lg": ["32px", {"lineHeight": "40px", "letterSpacing": "-0.01em", "fontWeight": "600"}],
+                    "body-md": ["16px", {"lineHeight": "24px", "fontWeight": "400"}],
+                    "code-sm": ["13px", {"lineHeight": "20px", "fontWeight": "400"}]
+            }
+          },
+        },
+      }
+    </script>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+            vertical-align: middle;
+        }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #e5eeff; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #d3e4fe; }
+    </style>
+</head>
+<body class="bg-surface text-on-surface font-body-md selection:bg-secondary-container selection:text-on-secondary-container">
+<!-- Top Status Banner -->
+<div class="w-full bg-on-tertiary-container text-white py-2 px-margin-desktop flex items-center justify-center gap-4 text-label-md font-label-md">
+<span class="flex h-2 w-2 relative">
+<span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-tertiary-fixed opacity-75"></span>
+<span class="relative inline-flex rounded-full h-2 w-2 bg-tertiary-fixed"></span>
+</span>
+<span class="tracking-wide">ALL SYSTEMS OPERATIONAL: API UPTIME 99.99% IN LAST 24H</span>
+<a class="underline opacity-80 hover:opacity-100 transition-opacity ml-4" href="#">View Status Page</a>
+</div>
+<!-- Navigation Header -->
+<nav class="bg-surface-container-lowest sticky top-0 z-50 border-b border-outline-variant h-16 flex items-center">
+<div class="flex justify-between items-center w-full px-margin-desktop max-w-max-width mx-auto">
+<div class="flex items-center gap-12">
+<span class="font-headline-md text-headline-md font-bold text-primary">NexusPay</span>
+<div class="hidden md:flex gap-8">
+<a class="text-on-surface-variant font-medium hover:text-secondary transition-colors duration-200" href="#">Dashboard</a>
+<a class="text-on-surface-variant font-medium hover:text-secondary transition-colors duration-200" href="#">Transactions</a>
+<a class="text-secondary font-bold border-b-2 border-secondary pb-1" href="#">Developers</a>
+<a class="text-on-surface-variant font-medium hover:text-secondary transition-colors duration-200" href="#">Health</a>
+</div>
+</div>
+<div class="flex items-center gap-6">
+<div class="relative group">
+<span class="material-symbols-outlined text-on-surface-variant cursor-pointer group-hover:text-secondary transition-colors">search</span>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant cursor-pointer hover:text-secondary transition-colors" data-icon="notifications">notifications</span>
+<span class="material-symbols-outlined text-on-surface-variant cursor-pointer hover:text-secondary transition-colors" data-icon="settings">settings</span>
+<div class="h-8 w-8 rounded-full overflow-hidden border border-outline-variant">
+<img class="w-full h-full object-cover" data-alt="A professional studio headshot of a software developer with a focused expression, wearing a minimalist black turtleneck. The background is a clean, neutral gray with soft, cinematic lighting that highlights facial features while maintaining a professional corporate aesthetic. High resolution and modern." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAWPT6VAq1iFW7yyb8P4kLbNHPs7_IWTBt8qkwJOf8J11KlrLOOYfW8Fcit7BdrkdlyXf2kkE3TTpTanvx8z9KTU7WK-KA5fR1Dc25TasZhx33bawGH1f7M62XTuz82_9SzpyA8HqzvFWO_jsIwzMH7oMYreJkW9WbhLRmlqi9PNP63T27npy2QfwgPEQLAbpwVgj-cLMlFfAA_VvX4vElbdSJXFSLB8XOGqdr8D-7A1JM1Fk71KwQgbfKk11_3rOjHf4UjARPUmgE"/>
+</div>
+</div>
+</div>
+</nav>
+<div class="flex max-w-max-width mx-auto min-h-[calc(100vh-104px)]">
+<!-- Left Sidebar: Navigation -->
+<aside class="w-64 flex-shrink-0 border-r border-outline-variant bg-surface-container-low hidden md:flex flex-col p-md sticky top-16 h-[calc(100vh-104px)]">
+<div class="mb-8 p-base">
+<div class="flex items-center gap-3 text-primary mb-1">
+<span class="material-symbols-outlined" data-icon="terminal">terminal</span>
+<span class="font-headline-md text-headline-md">Nexus Gateway</span>
+</div>
+<span class="text-label-md font-label-md text-on-surface-variant ml-8">v4.2.0-stable</span>
+</div>
+<div class="space-y-1">
+<p class="text-label-md font-label-md text-on-surface-variant px-md py-xs uppercase tracking-wider">Guides</p>
+<a class="flex items-center gap-3 p-md text-on-surface-variant hover:bg-surface-variant rounded-xl transition-all" href="#">
+<span class="material-symbols-outlined" data-icon="dashboard">dashboard</span>
+<span class="font-label-md text-label-md">Overview</span>
+</a>
+<a class="flex items-center gap-3 p-md bg-secondary-container text-on-secondary-container rounded-xl" href="#">
+<span class="material-symbols-outlined" data-icon="key">key</span>
+<span class="font-label-md text-label-md">Authentication</span>
+</a>
+<a class="flex items-center gap-3 p-md text-on-surface-variant hover:bg-surface-variant rounded-xl transition-all" href="#">
+<span class="material-symbols-outlined" data-icon="webhook">webhook</span>
+<span class="font-label-md text-label-md">Webhooks</span>
+</a>
+<a class="flex items-center gap-3 p-md text-on-surface-variant hover:bg-surface-variant rounded-xl transition-all" href="#">
+<span class="material-symbols-outlined" data-icon="payments">payments</span>
+<span class="font-label-md text-label-md">Payments</span>
+</a>
+</div>
+<div class="mt-8 space-y-1">
+<p class="text-label-md font-label-md text-on-surface-variant px-md py-xs uppercase tracking-wider">API Reference</p>
+<a class="flex items-center gap-3 p-md text-on-surface-variant hover:bg-surface-variant rounded-xl transition-all" href="#">
+<span class="material-symbols-outlined" data-icon="code">code</span>
+<span class="font-label-md text-label-md">Library SDKs</span>
+</a>
+<a class="flex items-center gap-3 p-md text-on-surface-variant hover:bg-surface-variant rounded-xl transition-all" href="#">
+<span class="material-symbols-outlined" data-icon="account_balance_wallet">account_balance_wallet</span>
+<span class="font-label-md text-label-md">Balances</span>
+</a>
+</div>
+<div class="mt-auto pt-md border-t border-outline-variant space-y-4">
+<button class="w-full py-3 px-4 bg-primary text-on-primary font-label-md text-label-md rounded-xl hover:opacity-90 active:scale-95 transition-all">
+                    Generate API Key
+                </button>
+<div class="flex justify-between px-md text-on-surface-variant">
+<a class="flex items-center gap-2 hover:text-secondary" href="#"><span class="material-symbols-outlined text-[18px]" data-icon="menu_book">menu_book</span> Docs</a>
+<a class="flex items-center gap-2 hover:text-secondary" href="#"><span class="material-symbols-outlined text-[18px]" data-icon="help_outline">help_outline</span> Help</a>
+</div>
+</div>
+</aside>
+<!-- Main Content Area -->
+<main class="flex-grow flex flex-col md:flex-row">
+<!-- Documentation Column -->
+<article class="flex-grow p-xl max-w-4xl">
+<div class="mb-12">
+<nav class="flex items-center gap-2 text-label-md font-label-md text-on-surface-variant mb-4">
+<span>Docs</span>
+<span class="material-symbols-outlined text-sm">chevron_right</span>
+<span class="text-secondary">API Authentication</span>
+</nav>
+<h1 class="font-headline-lg text-headline-lg text-primary mb-6">API Authentication</h1>
+<p class="text-body-lg text-on-surface-variant leading-relaxed">
+                        NexusPay uses API keys to authenticate requests. You can view and manage your API keys in the NexusPay Dashboard. Your API keys carry many privileges, so be sure to keep them secure! Do not share your secret API keys in publicly accessible areas such as GitHub, client-side code, and so forth.
+                    </p>
+</div>
+<section class="mb-16" id="auth-types">
+<h2 class="font-headline-md text-headline-md text-primary mb-4">Authentication Types</h2>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+<div class="p-lg bg-surface-container-low border border-outline-variant rounded-xl">
+<h3 class="font-bold mb-2">Publishable Keys</h3>
+<p class="text-body-sm text-on-surface-variant">Used for client-side authentication. Safe for mobile apps and web frontends.</p>
+</div>
+<div class="p-lg bg-surface-container-low border border-outline-variant rounded-xl">
+<h3 class="font-bold mb-2">Secret Keys</h3>
+<p class="text-body-sm text-on-surface-variant">Used for server-side authentication. Grants full access to your account data.</p>
+</div>
+</div>
+</section>
+<section class="mb-16" id="bearer-tokens">
+<h2 class="font-headline-md text-headline-md text-primary mb-4">Bearer Token Implementation</h2>
+<p class="text-body-md text-on-surface-variant mb-6 leading-relaxed">
+                        All API requests must be made over HTTPS. Calls made over plain HTTP will fail. API requests without authentication will also fail. To authenticate, include your API key in the <code class="font-code-sm text-secondary bg-surface-container px-2 rounded">Authorization</code> header.
+                    </p>
+<div class="rounded-xl overflow-hidden bg-primary-container">
+<div class="flex items-center justify-between px-md py-2 bg-on-surface-variant/20 border-b border-white/5">
+<span class="text-label-md font-code-sm text-white/60">cURL Request</span>
+<button class="text-white/60 hover:text-white transition-colors"><span class="material-symbols-outlined text-[18px]">content_copy</span></button>
+</div>
+<pre class="p-lg font-code-sm text-code-sm text-white overflow-x-auto"><code>curl https://api.nexuspay.com/v1/charges \
+  -u sk_test_51MzS2uL9Y7e2VpM...: \
+  -d amount=2000 \
+  -d currency=usd \
+  -d source=tok_visa \
+  -d description="Standard Plan Subscription"</code></pre>
+</div>
+</section>
+<hr class="border-outline-variant my-16"/>
+<section class="mb-16" id="webhooks">
+<div class="flex items-center gap-4 mb-4">
+<span class="material-symbols-outlined text-secondary text-3xl" data-icon="webhook">webhook</span>
+<h2 class="font-headline-lg text-headline-lg text-primary">Webhooks</h2>
+</div>
+<p class="text-body-md text-on-surface-variant mb-8 leading-relaxed">
+                        Webhooks allow NexusPay to push real-time notifications to your application. When an event happens in your NexusPay account, we create an Event object. This object contains all the relevant information about what happened, including the type of event and the data associated with that event.
+                    </p>
+<div class="space-y-6">
+<div class="flex gap-6 items-start">
+<div class="flex-shrink-0 w-8 h-8 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center font-bold">1</div>
+<div>
+<h4 class="font-bold mb-1">Create an Endpoint</h4>
+<p class="text-body-sm text-on-surface-variant">Identify the URL on your server where you want to receive webhook payloads.</p>
+</div>
+</div>
+<div class="flex gap-6 items-start">
+<div class="flex-shrink-0 w-8 h-8 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center font-bold">2</div>
+<div>
+<h4 class="font-bold mb-1">Handle the Request</h4>
+<p class="text-body-sm text-on-surface-variant">Your endpoint must be prepared to receive POST requests with a JSON payload.</p>
+</div>
+</div>
+</div>
+<div class="mt-8 rounded-xl overflow-hidden bg-primary-container">
+<div class="flex items-center justify-between px-md py-2 bg-on-surface-variant/20 border-b border-white/5">
+<span class="text-label-md font-code-sm text-white/60">Node.js Webhook Handler</span>
+<button class="text-white/60 hover:text-white transition-colors"><span class="material-symbols-outlined text-[18px]">content_copy</span></button>
+</div>
+<pre class="p-lg font-code-sm text-code-sm text-white overflow-x-auto"><code>const express = require('express');
+const app = express();
+
+app.post('/webhook', express.raw({type: 'application/json'}), (request, response) =&gt; {
+  const event = request.body;
+
+  // Handle the event
+  switch (event.type) {
+    case 'payment_intent.succeeded':
+      const paymentIntent = event.data.object;
+      console.log('PaymentIntent was successful!');
+      break;
+    default:
+      console.log(`Unhandled event type ${event.type}`);
+  }
+
+  response.json({received: true});
+});</code></pre>
+</div>
+</section>
+</article>
+<!-- Right Sidebar: Table of Contents -->
+<aside class="w-64 flex-shrink-0 p-xl hidden lg:block sticky top-16 h-[calc(100vh-104px)]">
+<p class="text-label-md font-label-md text-on-surface-variant uppercase tracking-widest mb-6">On this page</p>
+<nav class="space-y-4 text-body-sm font-medium border-l border-outline-variant">
+<a class="block pl-4 py-1 text-on-surface-variant hover:text-secondary border-l-2 border-transparent hover:border-secondary transition-all" href="#auth-types">Authentication Types</a>
+<a class="block pl-4 py-1 text-secondary border-l-2 border-secondary font-bold transition-all" href="#bearer-tokens">Bearer Tokens</a>
+<a class="block pl-4 py-1 text-on-surface-variant hover:text-secondary border-l-2 border-transparent hover:border-secondary transition-all" href="#webhooks">Webhooks Overview</a>
+<a class="block pl-4 py-1 text-on-surface-variant hover:text-secondary border-l-2 border-transparent hover:border-secondary transition-all" href="#">Payload Structure</a>
+<a class="block pl-4 py-1 text-on-surface-variant hover:text-secondary border-l-2 border-transparent hover:border-secondary transition-all" href="#">Signature Verification</a>
+</nav>
+<div class="mt-12 p-lg bg-surface-container-high rounded-xl border border-outline-variant">
+<span class="material-symbols-outlined text-secondary mb-2">lightbulb</span>
+<h5 class="text-label-md font-bold text-primary mb-2">Need help?</h5>
+<p class="text-[12px] text-on-surface-variant leading-tight mb-4">Our developer advocates are available 24/7 for technical integration support.</p>
+<a class="text-secondary font-bold text-label-md hover:underline flex items-center gap-1" href="#">Contact Support <span class="material-symbols-outlined text-[14px]">arrow_forward</span></a>
+</div>
+</aside>
+</main>
+</div>
+<!-- Footer -->
+<footer class="bg-surface-container-highest border-t border-outline-variant">
+<div class="w-full py-xl px-margin-desktop max-w-max-width mx-auto flex flex-col md:flex-row justify-between items-center gap-8">
+<div class="flex flex-col items-center md:items-start gap-4">
+<span class="font-headline-md text-headline-md text-primary font-bold">NexusPay</span>
+<p class="text-on-surface-variant font-body-sm text-body-sm text-center md:text-left">
+                    © 2024 NexusPay Infrastructure. SOC2 Type II Certified.<br/>
+                    Global payment rails for the future of finance.
+                </p>
+</div>
+<div class="flex flex-wrap justify-center gap-8">
+<a class="text-on-surface-variant hover:underline hover:text-secondary font-body-sm text-body-sm" href="#">Legal</a>
+<a class="text-on-surface-variant hover:underline hover:text-secondary font-body-sm text-body-sm" href="#">Privacy</a>
+<a class="text-on-surface-variant hover:underline hover:text-secondary font-body-sm text-body-sm" href="#">Security</a>
+<a class="text-on-surface-variant hover:underline hover:text-secondary font-body-sm text-body-sm" href="#">Uptime</a>
+</div>
+<div class="flex gap-4">
+<div class="p-2 bg-surface rounded-full border border-outline-variant cursor-pointer hover:scale-110 transition-transform">
+<img alt="Github" class="w-5 h-5" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBwGEf725KGEQTO4EcD4nkn_IkC3IXs7rZYHcudYjwqDx5IiwLhb90n2dxVOwgYm_xU3RFW8DDPeC2KvVe2nH0gY_B-SvGJTrtccVHLu0V_LkRZ995KC7m8ljpS9Oxi_upsq4pCdu8-cUHjilOpwFsJd3EkHh6BqwpEluaXeQqlIpJ7IkhilfaZqW96EGLSOZXWEbUEPxYieO7ltwToKMvy5wmoz-gWjPzCODaPJiEzluMJq_-5FPbGsAu-hxSb2vUyDaoRjWFOcfI"/>
+</div>
+<div class="p-2 bg-surface rounded-full border border-outline-variant cursor-pointer hover:scale-110 transition-transform">
+<img alt="Twitter" class="w-5 h-5" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDPrNA41lmMYPsTioHr9Yukwm-BxLAR8VmLbHL7dfbkttlX7eXvpa89TAMxcl7eSX8z_fDRI86O4Go_fobtY1Zkm4OHW1G6GCYPk8oiRLANC5AagbSOe_z-cAaUUf61Ixsf0QshW1MjpI7oSa19TUzAVGyUwRByLw4w8462Na2seRkFC1G7fBJcsN9W01ev3Sm1U-qQmtQnHDgAt41EsCszUaytZ47OukxSqaYrNFVfRJ8J72Odoh5mYktTQgd22EuYaokmDqCbCTM"/>
+</div>
+</div>
+</div>
+</footer>
+<script>
+        // Simple smooth scroll for TOC
+        document.querySelectorAll('aside nav a').forEach(anchor => {
+            anchor.addEventListener('click', function (e) {
+                const targetId = this.getAttribute('href');
+                if (targetId.startsWith('#')) {
+                    e.preventDefault();
+                    const targetElement = document.querySelector(targetId);
+                    if (targetElement) {
+                        window.scrollTo({
+                            top: targetElement.offsetTop - 100,
+                            behavior: 'smooth'
+                        });
+                    }
+                }
+            });
+        });
+
+        // Simple TOC highlight logic
+        window.addEventListener('scroll', () => {
+            const sections = document.querySelectorAll('section');
+            const navLinks = document.querySelectorAll('aside nav a');
+            
+            let current = '';
+            sections.forEach(section => {
+                const sectionTop = section.offsetTop</script></body></html>

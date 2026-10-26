@@ -1,0 +1,169 @@
+openapi: 3.0.0
+info:
+  title: NexusPay API
+  description: The official REST API documentation for the NexusPay Gateway. Use this API to manage orders, process payments, and handle webhooks securely.
+  version: 1.0.0
+  contact:
+    name: NexusPay Developer Support
+    email: support@nexuspay.com
+
+servers:
+  - url: https://api.nexuspay.com/api/v1
+    description: Production Server
+  - url: http://localhost:8001/api/v1
+    description: Local Sandbox Environment
+
+components:
+  securitySchemes:
+    basicAuth:
+      type: http
+      scheme: basic
+      description: Basic authentication using your API_KEY as the username and an empty password (or your API_SECRET).
+
+  schemas:
+    Order:
+      type: object
+      properties:
+        id:
+          type: string
+          example: ord_abc123
+        merchant_id:
+          type: string
+        amount:
+          type: integer
+          description: Amount in smallest currency unit (e.g. cents)
+          example: 5000
+        currency:
+          type: string
+          example: USD
+        status:
+          type: string
+          enum: [CREATED, PAID, FAILED]
+        notes:
+          type: object
+        created_at:
+          type: string
+          format: date-time
+          
+    Payment:
+      type: object
+      properties:
+        id:
+          type: string
+          example: pay_xyz789
+        order_id:
+          type: string
+        amount:
+          type: integer
+          example: 5000
+        currency:
+          type: string
+        status:
+          type: string
+          enum: [CREATED, AUTHORIZED, CAPTURED, FAILED, REFUNDED]
+        method:
+          type: string
+          example: card
+
+paths:
+  /orders:
+    post:
+      summary: Create an Order
+      description: Creates a new order to track a checkout session.
+      security:
+        - basicAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount]
+              properties:
+                amount:
+                  type: integer
+                currency:
+                  type: string
+                  default: USD
+                notes:
+                  type: object
+      responses:
+        '201':
+          description: Order created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+
+  /payments:
+    post:
+      summary: Process a Payment
+      description: Charges a card or UPI account for a specific order.
+      security:
+        - basicAuth: []
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          schema:
+            type: string
+          required: false
+          description: Safely retry requests without double-charging.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [order_id, method, method_data]
+              properties:
+                order_id:
+                  type: string
+                amount:
+                  type: integer
+                method:
+                  type: string
+                  enum: [card, upi]
+                method_data:
+                  type: object
+      responses:
+        '201':
+          description: Payment processed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+
+  /payments/{id}/capture:
+    post:
+      summary: Capture a Payment
+      description: Captures funds that were previously AUTHORIZED.
+      security:
+        - basicAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount:
+                  type: integer
+      responses:
+        '200':
+          description: Payment captured successfully
+
+  /webhooks/test:
+    post:
+      summary: Send Test Webhook
+      description: Triggers a test webhook event to your configured URL.
+      security:
+        - basicAuth: []
+      responses:
+        '200':
+          description: Test webhook enqueued

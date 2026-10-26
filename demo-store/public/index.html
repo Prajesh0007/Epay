@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Acme Sneakers | Checkout</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Load NexusPay Drop-In SDK -->
+  <script src="http://localhost:8001/static/checkout.js"></script>
+</head>
+<body class="bg-gray-50 min-h-screen text-gray-900 font-sans antialiased">
+  <div class="max-w-4xl mx-auto p-8 pt-16">
+    <div class="flex items-center gap-2 mb-8">
+      <div class="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center text-white font-bold text-xl">A</div>
+      <h1 class="text-2xl font-bold">Acme Sneakers</h1>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-12">
+      <!-- Cart Summary -->
+      <div>
+        <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 mb-6">
+          <h2 class="font-semibold text-lg mb-4">Order Summary</h2>
+          <div class="flex items-center gap-4 pb-4 border-b border-gray-100">
+            <div class="w-20 h-20 bg-gray-100 rounded-lg flex items-center justify-center text-3xl">👟</div>
+            <div class="flex-1">
+              <h3 class="font-medium">Acme Pro V2</h3>
+              <p class="text-sm text-gray-500">Size: 10 | Color: Midnight Black</p>
+            </div>
+            <div class="font-semibold">$129.00</div>
+          </div>
+          <div class="flex justify-between items-center pt-4 font-bold text-lg">
+            <span>Total</span>
+            <span>$129.00</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Payment Section -->
+      <div>
+        <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
+          <h2 class="font-semibold text-lg mb-4">Payment Method</h2>
+          
+          <!-- NexusPay Injection Target -->
+          <div id="nexuspay-checkout-container" class="mb-6"></div>
+
+          <button id="pay-btn" disabled class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-4 rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex justify-center items-center gap-2">
+            Pay $129.00
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Initialize NexusPay with the Merchant's Publishable Key
+    // NOTE: This must match the key dynamically generated on server start!
+    let nexuspay;
+
+    async function initCheckout() {
+      try {
+        // First, fetch the publishable key from our backend
+        const keyResponse = await fetch('/api-key');
+        const { publicKey } = await keyResponse.json();
+        
+        nexuspay = new NexusPayCheckout(publicKey);
+        nexuspay.mount('nexuspay-checkout-container');
+        document.getElementById('pay-btn').disabled = false;
+      } catch (e) {
+        console.error('Failed to load NexusPay UI', e);
+      }
+    }
+    initCheckout();
+
+    document.getElementById('pay-btn').addEventListener('click', async (e) => {
+      const btn = e.target;
+      btn.disabled = true;
+      btn.innerHTML = '<svg class="animate-spin h-5 w-5 mr-2 text-white" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" fill="none"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg> Processing...';
+
+      try {
+        // 1. Create an Order on the Acme Backend
+        const orderRes = await fetch('/create-order', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ items: ['SNEAK-123'] })
+        });
+        
+        const { orderId } = await orderRes.json();
+        if (!orderId) throw new Error("Failed to create order");
+
+        const paymentResult = await nexuspay.processPayment(orderId, 12900);
+
+        if (paymentResult.success) {
+          btn.innerHTML = 'Payment Successful ✓';
+          btn.classList.replace('bg-blue-600', 'bg-green-600');
+          btn.classList.replace('hover:bg-blue-700', 'hover:bg-green-700');
+          setTimeout(() => alert('Thank you! Your payment was successful.'), 500);
+        } else {
+          throw new Error(paymentResult.error || "Payment failed");
+        }
+      } catch (err) {
+        btn.disabled = false;
+        btn.innerHTML = 'Pay $129.00';
+        alert(err.message);
+      }
+    });
+  </script>
+</body>
+</html>

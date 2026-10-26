@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>NexusPay - Billing &amp; Subscriptions</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&amp;family=JetBrains+Mono:wght@400&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+          darkMode: "class",
+          theme: {
+            extend: {
+              "colors": {
+                      "on-background": "#0b1c30",
+                      "tertiary-fixed": "#6ffbbe",
+                      "secondary-fixed": "#d8e2ff",
+                      "background": "#f8f9ff",
+                      "outline-variant": "#c6c6cd",
+                      "surface-container-lowest": "#ffffff",
+                      "primary": "#000000",
+                      "surface-container-highest": "#d3e4fe",
+                      "primary-container": "#131b2e",
+                      "on-primary-container": "#7c839b",
+                      "error": "#ba1a1a",
+                      "tertiary-container": "#002113",
+                      "on-error": "#ffffff",
+                      "on-error-container": "#93000a",
+                      "on-secondary-fixed-variant": "#004395",
+                      "secondary-fixed-dim": "#adc6ff",
+                      "surface-container-high": "#dce9ff",
+                      "surface-container": "#e5eeff",
+                      "inverse-on-surface": "#eaf1ff",
+                      "on-primary-fixed-variant": "#3f465c",
+                      "on-primary": "#ffffff",
+                      "secondary": "#0058be",
+                      "on-surface-variant": "#45464d",
+                      "surface": "#f8f9ff",
+                      "outline": "#76777d",
+                      "tertiary": "#000000",
+                      "on-tertiary-fixed": "#002113",
+                      "surface-tint": "#565e74",
+                      "inverse-surface": "#213145",
+                      "primary-fixed": "#dae2fd",
+                      "on-secondary": "#ffffff",
+                      "on-surface": "#0b1c30",
+                      "surface-variant": "#d3e4fe",
+                      "on-tertiary": "#ffffff",
+                      "on-secondary-fixed": "#001a42",
+                      "error-container": "#ffdad6",
+                      "primary-fixed-dim": "#bec6e0",
+                      "surface-bright": "#f8f9ff",
+                      "on-primary-fixed": "#131b2e",
+                      "inverse-primary": "#bec6e0",
+                      "tertiary-fixed-dim": "#4edea3",
+                      "on-secondary-container": "#fefcff",
+                      "on-tertiary-fixed-variant": "#005236",
+                      "on-tertiary-container": "#009668",
+                      "surface-container-low": "#eff4ff",
+                      "surface-dim": "#cbdbf5",
+                      "secondary-container": "#2170e4"
+              },
+              "borderRadius": {
+                      "DEFAULT": "0.125rem",
+                      "lg": "0.25rem",
+                      "xl": "0.5rem",
+                      "full": "0.75rem"
+              },
+              "spacing": {
+                      "max-width": "1440px",
+                      "lg": "24px",
+                      "margin-desktop": "32px",
+                      "xs": "4px",
+                      "md": "16px",
+                      "base": "4px",
+                      "xl": "40px",
+                      "gutter": "24px",
+                      "sm": "8px",
+                      "margin-mobile": "16px"
+              },
+              "fontFamily": {
+                      "label-md": [
+                              "Inter"
+                      ],
+                      "headline-md": [
+                              "Inter"
+                      ],
+                      "headline-lg-mobile": [
+                              "Inter"
+                      ],
+                      "body-md": [
+                              "Inter"
+                      ],
+                      "headline-lg": [
+                              "Inter"
+                      ],
+                      "display-lg": [
+                              "Inter"
+                      ],
+                      "body-sm": [
+                              "Inter"
+                      ],
+                      "body-lg": [
+                              "Inter"
+                      ],
+                      "code-sm": [
+                              "JetBrains Mono"
+                      ]
+              },
+              "fontSize": {
+                      "label-md": [
+                              "12px",
+                              {
+                                      "lineHeight": "16px",
+                                      "letterSpacing": "0.05em",
+                                      "fontWeight": "600"
+                              }
+                      ],
+                      "headline-md": [
+                              "24px",
+                              {
+                                      "lineHeight": "32px",
+                                      "fontWeight": "600"
+                              }
+                      ],
+                      "headline-lg-mobile": [
+                              "24px",
+                              {
+                                      "lineHeight": "32px",
+                                      "fontWeight": "600"
+                              }
+                      ],
+                      "body-md": [
+                              "16px",
+                              {
+                                      "lineHeight": "24px",
+                                      "fontWeight": "400"
+                              }
+                      ],
+                      "headline-lg": [
+                              "32px",
+                              {
+                                      "lineHeight": "40px",
+                                      "letterSpacing": "-0.01em",
+                                      "fontWeight": "600"
+                              }
+                      ],
+                      "display-lg": [
+                              "48px",
+                              {
+                                      "lineHeight": "56px",
+                                      "letterSpacing": "-0.02em",
+                                      "fontWeight": "700"
+                              }
+                      ],
+                      "body-sm": [
+                              "14px",
+                              {
+                                      "lineHeight": "20px",
+                                      "fontWeight": "400"
+                              }
+                      ],
+                      "body-lg": [
+                              "18px",
+                              {
+                                      "lineHeight": "28px",
+                                      "fontWeight": "400"
+                              }
+                      ],
+                      "code-sm": [
+                              "13px",
+                              {
+                                      "lineHeight": "20px",
+                                      "fontWeight": "400"
+                              }
+                      ]
+              }
+      },
+          },
+        }
+    </script>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+        .material-symbols-outlined.fill {
+            font-variation-settings: 'FILL' 1;
+        }
+        /* Kinetic background pattern */
+        .kinetic-bg {
+            background-color: #f8f9ff;
+            background-image: radial-gradient(#dce9ff 1px, transparent 1px),
+            radial-gradient(#dce9ff 1px, transparent 1px);
+            background-size: 32px 32px;
+            background-position: 0 0, 16px 16px;
+        }
+    </style>
+</head>
+<body class="bg-background text-on-background font-body-md min-h-screen flex flex-col antialiased kinetic-bg">
+<!-- TopNavBar -->
+<header class="bg-surface-container-lowest dark:bg-surface-container-low font-body-md text-body-md font-headline-md text-headline-md docked full-width top-0 border-b border-outline-variant dark:border-outline flat no shadows active:opacity-80 flex justify-between items-center w-full px-margin-desktop max-w-max-width mx-auto h-16 sticky z-50">
+<div class="flex items-center gap-lg">
+<div class="font-headline-md text-headline-md font-bold text-primary dark:text-on-primary-fixed">
+                NexusPay
+            </div>
+<!-- Desktop Nav -->
+<nav class="hidden md:flex gap-md items-center h-full">
+<a class="text-on-surface-variant font-medium hover:text-secondary transition-colors duration-200 h-full flex items-center px-sm" href="#">Dashboard</a>
+<a class="text-on-surface-variant font-medium hover:text-secondary transition-colors duration-200 h-full flex items-center px-sm" href="#">Transactions</a>
+<a class="text-secondary font-bold border-b-2 border-secondary pb-1 hover:text-secondary transition-colors duration-200 h-full flex items-center px-sm" href="#">Billing</a>
+<a class="text-on-surface-variant font-medium hover:text-secondary transition-colors duration-200 h-full flex items-center px-sm" href="#">Developers</a>
+<a class="text-on-surface-variant font-medium hover:text-secondary transition-colors duration-200 h-full flex items-center px-sm" href="#">Health</a>
+</nav>
+</div>
+<div class="flex items-center gap-md">
+<button class="text-primary hover:text-secondary transition-colors duration-200 hidden md:block">
+                Support
+            </button>
+<div class="flex items-center gap-sm">
+<button class="p-xs text-on-surface-variant hover:text-secondary transition-colors duration-200 rounded-full hover:bg-surface-variant">
+<span class="material-symbols-outlined">notifications</span>
+</button>
+<button class="p-xs text-on-surface-variant hover:text-secondary transition-colors duration-200 rounded-full hover:bg-surface-variant">
+<span class="material-symbols-outlined">settings</span>
+</button>
+<div class="w-8 h-8 rounded-full bg-surface-variant overflow-hidden border border-outline-variant ml-xs">
+<img alt="Merchant Profile" class="w-full h-full object-cover" data-alt="A detailed, modern abstract avatar image for a corporate profile, featuring subtle geometric shapes in cool blues and slate grays, conveying a professional, high-tech identity suitable for a financial software platform." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDm9bHEPN4uPW7rjKo-NTecn3RDSfnwEJLa7YwgfE_CilMulxbqw6ayV1mp7C3PPcyAUg9rR7LrzhUz-rYmYCiQOmeCSZeKpCWCooZ9PHAtULDKRnZSYlKBUkEYGDdSlDO8krfWZR2bD2EgtpvaI2l9AXpPB1VFUtIJqkAnNMpnh3_rA2uaNtaN0PqZ60pj1tRB6Sz6ykC5PuyhImlTcLr3Eqtl77fd-ffJz5mOdolvElJnWhQQ3mDawJOY9SDt_1K7hps_W2Beb6c"/>
+</div>
+</div>
+</div>
+</header>
+<div class="flex-1 flex w-full max-w-max-width mx-auto">
+<!-- SideNavBar -->
+<aside class="hidden md:flex bg-surface-container-low dark:bg-surface-dim font-label-md text-label-md h-[calc(100vh-64px)] w-64 sticky top-16 border-r border-outline-variant flat no shadows scale-95 duration-75 flex-col p-md space-y-base flex-shrink-0 z-40 overflow-y-auto">
+<div class="mb-lg px-sm">
+<h2 class="font-headline-md text-headline-md text-primary">Nexus Gateway</h2>
+<div class="text-on-surface-variant mt-xs flex items-center gap-sm">
+<div class="w-2 h-2 rounded-full bg-tertiary-fixed-dim"></div>
+                    v4.2.0-stable
+                </div>
+</div>
+<nav class="flex-1 space-y-xs">
+<a class="text-on-surface-variant hover:bg-surface-variant rounded-xl hover:bg-surface-container-high transition-all flex items-center gap-sm p-sm" href="#">
+<span class="material-symbols-outlined text-[20px]">dashboard</span>
+                    Overview
+                </a>
+<a class="text-on-surface-variant hover:bg-surface-variant rounded-xl hover:bg-surface-container-high transition-all flex items-center gap-sm p-sm" href="#">
+<span class="material-symbols-outlined text-[20px]">payments</span>
+                    Payments
+                </a>
+<a class="bg-secondary-container text-on-secondary-container rounded-xl hover:bg-surface-container-high transition-all flex items-center gap-sm p-sm" href="#">
+<span class="material-symbols-outlined text-[20px] fill">receipt_long</span>
+                    Billing &amp; Subs
+                </a>
+<a class="text-on-surface-variant hover:bg-surface-variant rounded-xl hover:bg-surface-container-high transition-all flex items-center gap-sm p-sm" href="#">
+<span class="material-symbols-outlined text-[20px]">account_balance_wallet</span>
+                    Balances
+                </a>
+<a class="text-on-surface-variant hover:bg-surface-variant rounded-xl hover:bg-surface-container-high transition-all flex items-center gap-sm p-sm" href="#">
+<span class="material-symbols-outlined text-[20px]">code</span>
+                    API Keys
+                </a>
+<a class="text-on-surface-variant hover:bg-surface-variant rounded-xl hover:bg-surface-container-high transition-all flex items-center gap-sm p-sm" href="#">
+<span class="material-symbols-outlined text-[20px]">terminal</span>
+                    Logs
+                </a>
+</nav>
+<div class="mt-auto pt-lg space-y-md">
+<button class="w-full bg-primary text-on-primary py-sm px-md rounded-lg font-label-md text-label-md hover:opacity-90 transition-opacity flex items-center justify-center gap-sm">
+<span class="material-symbols-outlined text-[18px]">add</span>
+                    Generate API Key
+                </button>
+<div class="border-t border-outline-variant pt-sm space-y-xs">
+<a class="text-on-surface-variant hover:bg-surface-variant rounded-xl hover:bg-surface-container-high transition-all flex items-center gap-sm p-sm" href="#">
+<span class="material-symbols-outlined text-[20px]">menu_book</span>
+                        Docs
+                    </a>
+<a class="text-on-surface-variant hover:bg-surface-variant rounded-xl hover:bg-surface-container-high transition-all flex items-center gap-sm p-sm" href="#">
+<span class="material-symbols-outlined text-[20px]">help_outline</span>
+                        Help
+                    </a>
+</div>
+</div>
+</aside>
+<!-- Main Content -->
+<main class="flex-1 p-margin-mobile md:p-margin-desktop w-full overflow-hidden">
+<div class="mb-lg">
+<h1 class="font-headline-lg text-headline-lg-mobile md:text-headline-lg text-primary mb-xs">Billing &amp; Subscriptions</h1>
+<p class="font-body-md text-body-md text-on-surface-variant">Configure recurring revenue models, tax settings, and invoice templates.</p>
+</div>
+<!-- Split Layout -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter items-start">
+<!-- Settings Panel -->
+<div class="lg:col-span-7 space-y-lg">
+<!-- Plan Creation -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-md md:p-lg shadow-sm">
+<div class="flex items-center gap-sm mb-md border-b border-outline-variant pb-sm">
+<span class="material-symbols-outlined text-secondary">category</span>
+<h2 class="font-headline-md text-headline-md text-primary">Plan Creation</h2>
+</div>
+<div class="space-y-md">
+<div>
+<label class="block font-label-md text-label-md text-on-surface-variant mb-xs">Plan Name</label>
+<input class="w-full border border-outline-variant rounded-lg p-sm font-body-md text-body-md focus:border-secondary focus:ring-1 focus:ring-secondary outline-none transition-colors" placeholder="e.g., Pro Tier Annual" type="text"/>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-md">
+<div>
+<label class="block font-label-md text-label-md text-on-surface-variant mb-xs">Pricing Model</label>
+<select class="w-full border border-outline-variant rounded-lg p-sm font-body-md text-body-md focus:border-secondary focus:ring-1 focus:ring-secondary outline-none appearance-none bg-surface-container-lowest">
+<option>Flat Rate</option>
+<option>Tiered Pricing</option>
+<option>Usage Based</option>
+</select>
+</div>
+<div>
+<label class="block font-label-md text-label-md text-on-surface-variant mb-xs">Billing Interval</label>
+<select class="w-full border border-outline-variant rounded-lg p-sm font-body-md text-body-md focus:border-secondary focus:ring-1 focus:ring-secondary outline-none appearance-none bg-surface-container-lowest">
+<option>Monthly</option>
+<option>Annually</option>
+<option>Quarterly</option>
+</select>
+</div>
+</div>
+<div>
+<label class="block font-label-md text-label-md text-on-surface-variant mb-xs">Base Price (USD)</label>
+<div class="relative">
+<span class="absolute left-sm top-1/2 -translate-y-1/2 text-on-surface-variant font-code-sm text-code-sm">$</span>
+<input class="w-full pl-xl border border-outline-variant rounded-lg p-sm font-code-sm text-code-sm focus:border-secondary focus:ring-1 focus:ring-secondary outline-none transition-colors" placeholder="0.00" type="number"/>
+</div>
+</div>
+<div class="bg-surface-container-low p-sm rounded-lg border border-outline-variant border-dashed">
+<button class="w-full py-sm flex items-center justify-center gap-xs text-secondary hover:bg-surface-container transition-colors rounded-md font-label-md text-label-md">
+<span class="material-symbols-outlined text-[18px]">add_circle</span>
+                                    Add Tier / Feature
+                                </button>
+</div>
+</div>
+</section>
+<!-- Tax Automation -->
+<section class="bg-surface-container-lowest border border-outline-variant rounded-xl p-md md:p-lg shadow-sm">
+<div class="flex items-center justify-between mb-md border-b border-outline-variant pb-sm">
+<div class="flex items-center gap-sm">
+<span class="material-symbols-outlined text-secondary">account_balance</span>
+<h2 class="font-headline-md text-headline-md text-primary">Tax Automation</h2>
+</div>
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox" value=""/>
+<div class="w-11 h-6 bg-surface-variant peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-secondary"></div>
+</label>
+</div>
+<div class="space-y-sm">
+<p class="font-body-sm text-body-sm text-on-surface-variant">Automatically calculate and collect sales tax, VAT, and GST based on customer location.</p>
+<div class="flex gap-sm mt-sm">
+<span class="px-sm py-xs bg-surface-container-high rounded text-on-surface font-label-md text-label-md flex items-center gap-xs border border-outline-variant">
+<span class="material-symbols-outlined text-[14px] text-tertiary-container">check_circle</span> US Nexus Active
+                                </span>
+<span class="px-sm py-xs bg-surface-container-high rounded text-on-surface font-label-md text-label-md flex items-center gap-xs border border-outline-variant">
+<span class="material-symbols-outlined text-[14px] text-tertiary-container">check_circle</span> EU VAT Active
+                                </span>
+</div>
+</div>
+</section>
+</div>
+<!-- Live Preview Panel (Sticky) -->
+<div class="lg:col-span-5 sticky top-24">
+<section class="bg-primary-container text-on-primary-container rounded-xl p-md shadow-lg border border-on-primary-fixed-variant overflow-hidden relative">
+<!-- Decorative background element -->
+<div class="absolute top-0 right-0 w-32 h-32 bg-secondary opacity-10 rounded-full blur-2xl -mr-16 -mt-16 pointer-events-none"></div>
+<div class="flex items-center gap-sm mb-md pb-sm border-b border-on-primary-fixed-variant/30 relative z-10">
+<span class="material-symbols-outlined text-secondary-fixed">visibility</span>
+<h2 class="font-headline-md text-headline-md text-on-primary">Invoice Preview</h2>
+</div>
+<!-- Mockup Container -->
+<div class="bg-surface-container-lowest rounded-lg p-md shadow-inner relative z-10">
+<!-- Invoice Header -->
+<div class="flex justify-between items-start mb-lg">
+<div>
+<div class="w-8 h-8 bg-secondary rounded flex items-center justify-center text-on-primary font-bold text-[12px] mb-xs">NP</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">NexusPay Inc.</div>
+</div>
+<div class="text-right">
+<div class="font-label-md text-label-md text-primary">INVOICE #INV-2024-001</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">Due: Nov 1, 2024</div>
+</div>
+</div>
+<!-- Line Items -->
+<div class="border-t border-b border-outline-variant py-sm mb-md">
+<div class="flex justify-between font-label-md text-label-md text-on-surface-variant mb-xs">
+<span>Description</span>
+<span>Amount</span>
+</div>
+<div class="flex justify-between font-body-sm text-body-sm text-primary mb-xs">
+<span>Pro Tier Annual (1x)</span>
+<span class="font-code-sm text-code-sm">$0.00</span>
+</div>
+</div>
+<!-- Totals -->
+<div class="space-y-xs text-right">
+<div class="flex justify-between font-body-sm text-body-sm text-on-surface-variant">
+<span>Subtotal</span>
+<span class="font-code-sm text-code-sm">$0.00</span>
+</div>
+<div class="flex justify-between font-body-sm text-body-sm text-on-surface-variant">
+<span>Tax (Auto)</span>
+<span class="font-code-sm text-code-sm">$0.00</span>
+</div>
+<div class="flex justify-between font-headline-md text-headline-md text-primary mt-sm pt-sm border-t border-outline-variant">
+<span>Total</span>
+<span class="font-code-sm text-code-sm">$0.00</span>
+</div>
+</div>
+</div>
+<div class="mt-md flex justify-end gap-sm relative z-10">
+<button class="px-md py-sm border border-outline-variant text-on-primary-container rounded-lg font-label-md text-label-md hover:bg-white/5 transition-colors">
+                                Customize Template
+                            </button>
+</div>
+</section>
+</div>
+</div>
+<!-- Bottom Actions -->
+<div class="mt-xl flex justify-end gap-md border-t border-outline-variant pt-md">
+<button class="px-lg py-sm border border-outline-variant text-primary rounded-lg font-label-md text-label-md hover:bg-surface-variant transition-colors bg-surface-container-lowest">
+                    Cancel
+                </button>
+<button class="px-lg py-sm bg-secondary text-on-primary rounded-lg font-label-md text-label-md hover:bg-secondary-container transition-colors shadow-sm">
+                    Save Configuration
+                </button>
+</div>
+</main>
+</div>
+<!-- Footer -->
+<footer class="bg-surface-container-highest dark:bg-inverse-surface font-body-sm text-body-sm text-on-surface-variant dark:text-inverse-on-surface full-width bottom-0 border-t border-outline-variant flat no shadows w-full py-xl px-margin-desktop max-w-max-width mx-auto flex justify-between items-center mt-auto">
+<div>
+            © 2024 NexusPay Infrastructure. SOC2 Type II Certified.
+        </div>
+<div class="flex gap-md">
+<a class="hover:underline hover:text-secondary opacity-100" href="#">Legal</a>
+<a class="hover:underline hover:text-secondary opacity-100" href="#">Privacy</a>
+<a class="hover:underline hover:text-secondary opacity-100" href="#">Security</a>
+<a class="hover:underline hover:text-secondary opacity-100" href="#">Uptime</a>
+</div>
+</footer>
+</body></html>

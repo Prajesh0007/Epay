@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Acme Corp Checkout</title>
+  <!-- 1. Load the NexusPay SDK -->
+  <script src="http://localhost:8001/api/v1/../static/checkout.js"></script>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #F3F4F6; display: flex; justify-content: center; padding: 40px; }
+    .checkout-box { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); width: 100%; max-width: 400px; }
+    h2 { margin-top: 0; color: #111827; }
+    .pay-btn { width: 100%; background: #2563EB; color: white; border: none; padding: 12px; border-radius: 6px; font-size: 16px; font-weight: 600; cursor: pointer; margin-top: 20px; transition: background 0.2s; }
+    .pay-btn:hover { background: #1D4ED8; }
+    .pay-btn:disabled { opacity: 0.7; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+
+  <div class="checkout-box">
+    <h2>Complete Payment</h2>
+    <p style="color: #6B7280; margin-bottom: 24px;">Total: $50.00</p>
+    
+    <!-- 2. Create a container for the form -->
+    <div id="nexuspay-card-element"></div>
+    
+    <button id="submit-btn" class="pay-btn">Pay $50.00</button>
+  </div>
+
+  <script>
+    // 3. Initialize NexusPay with your API Key
+    const nexuspay = new NexusPayCheckout('pk_live_your_key_here');
+    
+    // 4. Mount the UI to the container
+    nexuspay.mount('nexuspay-card-element');
+
+    document.getElementById('submit-btn').addEventListener('click', async (e) => {
+      const btn = e.target;
+      btn.disabled = true;
+      btn.innerText = 'Processing...';
+
+      // 5. In a real app, you fetch this Order ID from your own backend first!
+      const DEMO_ORDER_ID = 'ord_12345'; 
+
+      // 6. Process the payment directly with NexusPay
+      const result = await nexuspay.processPayment(DEMO_ORDER_ID);
+
+      if (result.success) {
+        btn.innerText = 'Payment Successful ✓';
+        btn.style.background = '#059669';
+        alert('Payment Complete! Payment ID: ' + result.payment.id);
+      } else {
+        btn.disabled = false;
+        btn.innerText = 'Pay $50.00';
+      }
+    });
+  </script>
+</body>
+</html>
