@@ -25,6 +25,9 @@ spec:
             name: backend-config
         - secretRef:
             name: backend-secrets
+        readinessProbe:
+          httpGet: { path: /health, port: 8001 }
+          periodSeconds: 10
         resources:
           requests:
             memory: "128Mi"
@@ -63,3 +66,23 @@ spec:
       target:
         type: Utilization
         averageUtilization: 70
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway-worker
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: gateway-worker}
+  template:
+    metadata:
+      labels: {app: gateway-worker}
+    spec:
+      containers:
+        - name: worker
+          image: ghcr.io/prajesh0007/nexuspay-backend:latest
+          command: ["python", "worker.py"]
+          envFrom:
+            - configMapRef: {name: backend-config}
+            - secretRef: {name: backend-secrets}

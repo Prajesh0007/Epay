@@ -19,13 +19,14 @@ add_action('plugins_loaded', 'init_nexuspay_gateway_class');
 
 function init_nexuspay_gateway_class() {
     class WC_Gateway_NexusPay extends WC_Payment_Gateway {
+        private $api_key, $api_secret;
         
         public function __construct() {
             $this->id = 'nexuspay';
             $this->icon = ''; // URL to an icon
             $this->has_fields = true;
             $this->method_title = 'NexusPay Gateway';
-            $this->method_description = 'Allows payments securely via NexusPay.';
+            $this->method_description = 'Hosted test checkout only. Orders stay pending and must never be fulfilled.';
 
             $this->init_form_fields();
             $this->init_settings();
@@ -43,13 +44,13 @@ function init_nexuspay_gateway_class() {
                     'title'   => 'Enable/Disable',
                     'type'    => 'checkbox',
                     'label'   => 'Enable NexusPay Payment',
-                    'default' => 'yes'
+                    'default' => 'no'
                 ),
                 'title' => array(
                     'title'       => 'Title',
                     'type'        => 'text',
                     'description' => 'This controls the title which the user sees during checkout.',
-                    'default'     => 'Credit Card (NexusPay)',
+                    'default'     => 'NexusPay (test only)',
                 ),
                 'api_key' => array(
                     'title' => 'API Key',
@@ -63,30 +64,59 @@ function init_nexuspay_gateway_class() {
         }
 
         public function payment_fields() {
-            // Here we would enqueue the NexusPay checkout.js script!
-            echo '<div id="nexuspay-card-element"></div>';
-            echo '<script src="https://api.nexuspay.com/static/checkout.js"></script>';
-            echo '<script>
-                    const nexuspay = new NexusPayCheckout("' . esc_js($this->api_key) . '");
-                    nexuspay.mount("nexuspay-card-element");
-                  </script>';
+            echo '<p>Test checkout only. No live payment or shipment.</p>';
+        }
+
+        private function request($path, $payload, $key) {
+            if (!defined('NEXUSPAY_API') || wp_parse_url(NEXUSPAY_API, PHP_URL_SCHEME) !== 'https'
+                || !$this->api_key || !$this->api_secret) {
+                throw new Exception('Missing configuration');
+            }
+            $result = wp_safe_remote_post(rtrim(NEXUSPAY_API, '/') . $path, array(
+                'redirection' => 0,
+                'timeout' => 15,
+                'headers' => array(
+                    'Content-Type' => 'application/json',
+                    'Authorization' => 'Basic ' . base64_encode($this->api_key . ':' . $this->api_secret),
+                    'Idempotency-Key' => $key
+                ),
+                'body' => wp_json_encode($payload)
+            ));
+            if (is_wp_error($result) || wp_remote_retrieve_response_code($result) !== 200) {
+                throw new Exception('Gateway unavailable');
+            }
+            $body = json_decode(wp_remote_retrieve_body($result), true);
+            if (empty($body['success']) || empty($body['data']['id'])) {
+                throw new Exception('Invalid response');
+            }
+            return $body['data'];
         }
 
         public function process_payment($order_id) {
-            $order = wc_get_order($order_id);
-            
-            // In a real plugin, we would validate the payment token from checkout.js
-            // and call the NexusPay API here using wp_remote_post() to capture funds.
-            
-            $order->payment_complete();
-            $order->reduce_order_stock();
-            
-            WC()->cart->empty_cart();
-            
-            return array(
-                'result'   => 'success',
-                'redirect' => $this->get_return_url($order)
-            );
+            try {
+                $order = wc_get_order($order_id);
+                if (!$order || !$order->needs_payment()) {
+                    throw new Exception('Invalid order');
+                }
+                $key = hash('sha256', home_url() . ':' . $order->get_order_key());
+                $price = array('amount' => (int) round((float) $order->get_total() * 100),
+                               'currency' => $order->get_currency());
+                $remote = $this->request('/orders', $price, $key . '-order');
+                $payment = $this->request('/payments', array_merge($price, array(
+                    'order_id' => $remote['id'], 'method' => 'stripe'
+                )), $key . '-payment');
+                $url = $payment['checkout_url'] ?? '';
+                if (strpos($url, 'https://checkout.stripe.com/') !== 0) {
+                    throw new Exception('Invalid redirect');
+                }
+                // Redirect success never authorizes stock changes or fulfillment.
+                $order->update_meta_data('_nexus_test_payment', $payment['id']);
+                $order->save();
+                return array('result' => 'success', 'redirect' => $url);
+            } catch (Exception $e) {
+                wc_add_notice('Test checkout unavailable.', 'error');
+                return array('result' => 'failure');
+            }
         }
     }
 }

@@ -22,11 +22,14 @@ spec:
         - containerPort: 5432
         env:
         - name: POSTGRES_USER
-          value: nexuspay
+          valueFrom:
+            secretKeyRef: {name: postgres-secrets, key: POSTGRES_USER}
         - name: POSTGRES_PASSWORD
-          value: nexuspay_secret
+          valueFrom:
+            secretKeyRef: {name: postgres-secrets, key: POSTGRES_PASSWORD}
         - name: POSTGRES_DB
-          value: nexuspay
+          valueFrom:
+            secretKeyRef: {name: postgres-secrets, key: POSTGRES_DB}
         volumeMounts:
         - name: postgres-storage
           mountPath: /var/lib/postgresql/data

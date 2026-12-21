@@ -10,3 +10,7 @@ dist/
 build/
 .cache/
 .tmp/
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/

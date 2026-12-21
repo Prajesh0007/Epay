@@ -5,7 +5,7 @@ export class GatewayError extends Error {
 
   constructor(code: string, description: string, statusCode: number) {
     super(`${code}: ${description}`);
-    this.name = 'GatewayError';
+    this.name = "GatewayError";
     this.code = code;
     this.description = description;
     this.statusCode = statusCode;
@@ -15,6 +15,6 @@ export class GatewayError extends Error {
 export class NetworkError extends Error {
   constructor(message: string) {
     super(message);
-    this.name = 'NetworkError';
+    this.name = "NetworkError";
   }
 }

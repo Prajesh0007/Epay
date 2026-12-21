@@ -14,7 +14,6 @@ kubectl create configmap grafana-dashboards-json --from-file=grafana/dashboards/
 Write-Host "Applying Kubernetes manifests..."
 kubectl apply -f postgres.yaml
 kubectl apply -f redis.yaml
-kubectl apply -f kafka.yaml
 kubectl apply -f backend-config.yaml
 kubectl apply -f backend-deployment.yaml
 kubectl apply -f prometheus.yaml
