@@ -9,7 +9,13 @@
     "backend": {
       "root": "nexuspay-backend",
       "framework": "fastapi",
-      "entrypoint": "main:app"
+      "entrypoint": "main:app",
+      "functions": {
+        "main.py": {
+          "maxDuration": 60,
+          "excludeFiles": "{test_*.py,conftest.py,kubernetes/**,prisma/**}"
+        }
+      }
     }
   },
   "rewrites": [
