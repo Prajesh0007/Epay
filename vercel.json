@@ -4,7 +4,7 @@
     "frontend": {
       "root": "nexuspay-frontend",
       "framework": "vite",
-      "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+      "rewrites": [{ "source": "/((?!assets/).*)", "destination": "/index.html" }]
     },
     "backend": {
       "root": "nexuspay-backend",
