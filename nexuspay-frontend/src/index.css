@@ -1363,7 +1363,8 @@ summary {
   padding: clamp(1.4rem, 4vw, 4rem);
 }
 .checkout > .bill {
-  align-content: space-between;
+  grid-template-rows: auto auto auto minmax(15rem, 1fr) auto;
+  align-content: stretch;
   margin: 0.75rem;
 }
 .checkout .bill .lines {
@@ -1387,7 +1388,11 @@ summary {
   font-size: clamp(2.6rem, 1.8rem + 3vw, 4.4rem);
 }
 .checkout .gap {
-  min-height: 15rem;
+  position: relative;
+}
+.checkout .gap .stage {
+  position: absolute;
+  inset: -1rem;
 }
 .checkout form > .choices {
   margin: 0;

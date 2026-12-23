@@ -59,7 +59,7 @@ Until a database is connected the website works and the API answers 503. There i
 |---|---|---|
 | `DATABASE_URL` or `POSTGRES_URL` | Yes | PostgreSQL. Pooled addresses are detected |
 | `ENCRYPTION_KEY` | On any https address | 32 or more random characters. Encrypts two-step and webhook secrets. Changing it makes the stored ones unreadable |
-| `PUBLIC_ORIGIN` | Outside Vercel | The exact address people use, such as `https://pay.example.com` |
+| `PUBLIC_ORIGIN` | Outside Vercel | The exact address people use, such as `https://pay.example.com`. Passkeys belong to this address, so people must add new ones if it changes |
 | `CRON_SECRET` | On Vercel | 16 or more characters. Protects the scheduled job |
 | `REDIS_URL` | No | Faster request limits, shared between servers |
 | `SMTP_URL`, `MAIL_FROM` | No | Sends password resets and email confirmations, for example `smtps://user:password@mail.example.com:465` |

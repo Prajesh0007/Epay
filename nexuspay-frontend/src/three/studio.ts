@@ -456,7 +456,8 @@ export function silk(steps: number) {
         vec3 color = mix(mist, white, smoothstep(0.35, 0.95, lit));
         color = mix(color, cobalt, smoothstep(0.62, 0.12, lit) * 0.62 + smoothstep(-0.35, -1.05, high) * 0.3);
         color += edge * 0.12 + shine * 0.25;
-        color = mix(color, mix(dark, color, 0.3), night);
+        vec3 dusk = mix(dark, cobalt, smoothstep(0.25, 1.0, lit) * 0.5) + edge * 0.06 + shine * 0.12;
+        color = mix(color, dusk, night);
         float far = smoothstep(17.0, 8.0, -at.z);
         float x = gl_FragCoord.x / size.x;
         gl_FragColor = vec4(color, far * smoothstep(from, from + 0.42, x + 0.001 + step(from, 0.0)));

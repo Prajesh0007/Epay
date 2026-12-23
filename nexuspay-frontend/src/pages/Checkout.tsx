@@ -108,7 +108,6 @@ function Pay({ slug, bill }: { slug: string; bill: Bill }) {
   return (
     <main className="checkout">
       <div className="bill panel">
-        <Stage mode="card" cards={face} progress={paid ? 1 : 0} silk />
         <div className="row apart">
           <strong>{bill.business_name}</strong>
           <LookSwitch />
@@ -118,7 +117,9 @@ function Pay({ slug, bill }: { slug: string; bill: Bill }) {
           <h1>{bill.title}</h1>
           {bill.description && <p>{bill.description}</p>}
         </div>
-        <div className="gap" />
+        <div className="gap">
+          <Stage mode="card" cards={face} progress={paid ? 1 : 0} />
+        </div>
         <dl className="lines glass">
           {bill.items.map((item, i) => (
             <div key={i}>
