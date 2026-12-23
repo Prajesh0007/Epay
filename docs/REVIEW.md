@@ -11,23 +11,24 @@ Integer amounts, an append-only double-entry ledger, idempotent writes, an event
 | Area | Before | Now |
 |---|---|---|
 | Accounts | One login per merchant, no roles | People, teams, invitations, 6 roles and an operator role |
-| Sign-in | Password only | Two-step codes with recovery codes, session list, remote sign-out, password reset, attempt limits, and a password check before sensitive actions |
+| Sign-in | Password only | Passkeys, two-step codes with recovery codes, session list, remote sign-out, confirmed email, password reset, a two-step rule for whole teams, attempt limits, and a password check before sensitive actions |
 | API access | One all-powerful secret | Many keys with scopes, expiry, last use and 24-hour rolling |
-| Selling | Orders and payments | Payment links, itemised invoices, customers, plans and a hosted checkout page |
+| Selling | Orders and payments | Payment links, itemised invoices, tax, discount codes, amounts the customer chooses, customers, plans and a hosted checkout page |
 | Payments | Full capture only | Partial capture, release, bank code step, expiring holds, test cards, UPI, netbanking and wallets |
 | Risk | None | Scoring, limits, block list, and review or block thresholds |
 | Disputes | Shown only | Evidence, concede, and ledger entries for the money |
 | Webhooks | One address set by the operator | Many per workspace, event filters, timestamped signatures, 8 tries, delivery log, replay |
-| Records | Request log | Audit log of who did what, CSV export, reports |
+| Records | Request log | Audit log of who did what, API request log, search, CSV export, reports |
 | Database | One schema file | Versioned migrations, indexes for each list, checks on every state |
 | Hosting | Docker and Kubernetes | Also Vercel, with a protected schedule in place of the worker |
-| Design | Flat CSS drawings | A live 3D scene on the website, sign-in, checkout and dashboard, two themes, phone layouts |
+| Design | Flat CSS drawings | Light glass panels over live 3D scenes of cards, terminals, coins and a vault on every page, a night look, phone layouts |
 
 ## Problems found and fixed
 
 - A payment link counted as paid when the money was only on hold.
 - Password reset answered more slowly for real accounts, which revealed who has one.
 - The Kubernetes API host exposed internal metrics. It now serves `/api` only.
+- Frosted panels were very slow on computers without a graphics processor. The blur now switches off there.
 - The 3D scene froze the page for about 2 seconds on a first visit. It now runs in a worker and falls back to a drawing on devices without a graphics processor.
 - 13 known vulnerabilities in the website's packages and 3 in the demo store's.
 
@@ -41,7 +42,7 @@ The features below are close to what a developer meets first on both platforms. 
 |---|---|---|---|
 | Hosted checkout, links, invoices | Yes | Yes | Yes |
 | Idempotent API, signed webhooks, replay | Yes | Partly | Yes |
-| Team roles, two-step sign-in, audit log | Yes | Yes | Yes |
+| Team roles, passkeys, two-step sign-in, audit log | Yes | Yes | Yes |
 | Scoped API keys | Yes | Limited | Yes |
 | Ledger you can inspect for each payment | Yes | Reports | Reports |
 | Source code you own and can host | Yes | No | No |
@@ -52,8 +53,8 @@ The features below are close to what a developer meets first on both platforms. 
 
 ## Not built yet
 
-- Email addresses are not confirmed at sign-up.
-- No passkeys, single sign-on or enforced two-step sign-in for a whole team.
+- No single sign-on (SAML or OpenID Connect).
+- Tax is one rate for each link or invoice. There is no split into CGST and SGST and no tax return export.
 - Each workspace uses four currencies and there is no conversion between them.
 - Stripe test payments cannot be refunded from the dashboard.
 

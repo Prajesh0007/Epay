@@ -13,6 +13,7 @@ const SignIn = page(gate, "SignIn");
 const SignUp = page(gate, "SignUp");
 const Forgot = page(gate, "Forgot");
 const Reset = page(gate, "Reset");
+const Confirm = page(gate, "Confirm");
 const Invite = page(gate, "Invite");
 const Checkout = page(() => import("./pages/Checkout"), "default");
 const Shell = page(() => import("./app/Shell"), "default");
@@ -24,6 +25,7 @@ const sell = () => import("./app/Sell");
 const PaymentLinks = page(sell, "PaymentLinks");
 const Invoices = page(sell, "Invoices");
 const Customers = page(sell, "Customers");
+const Discounts = page(sell, "Discounts");
 const Plans = page(sell, "Plans");
 const funds = () => import("./app/Money");
 const Balances = page(funds, "Balances");
@@ -33,6 +35,7 @@ const developers = () => import("./app/Developers");
 const ApiKeys = page(developers, "ApiKeys");
 const Webhooks = page(developers, "Webhooks");
 const Events = page(developers, "Events");
+const Requests = page(developers, "Requests");
 const people = () => import("./app/People");
 const Team = page(people, "Team");
 const Activity = page(people, "Activity");
@@ -91,7 +94,7 @@ class Safety extends Component<{ at: string; children: ReactNode }, { broken: bo
 function Site() {
   const { pathname } = useLocation();
   useEffect(() => {
-    if (pathname === "/") document.title = "NexusPay | Payments you can hold up to the light";
+    if (pathname === "/") document.title = "NexusPay | Payments in motion";
   }, [pathname]);
   return (
     <Safety at={pathname}>
@@ -108,6 +111,7 @@ const Pages = () => (
     <Route path="/register" element={<SignUp />} />
     <Route path="/forgot" element={<Forgot />} />
     <Route path="/reset" element={<Reset />} />
+    <Route path="/confirm" element={<Confirm />} />
     <Route path="/invite" element={<Invite />} />
     <Route path="/pay/:slug" element={<Checkout />} />
     <Route element={<Shell />}>
@@ -119,6 +123,7 @@ const Pages = () => (
         <Route path="/links" element={<PaymentLinks />} />
         <Route path="/invoices" element={<Invoices />} />
         <Route path="/customers" element={<Customers />} />
+        <Route path="/discounts" element={<Discounts />} />
         <Route path="/billing" element={<Plans />} />
         <Route path="/balances" element={<Balances />} />
         <Route path="/disputes" element={<Disputes />} />
@@ -126,6 +131,7 @@ const Pages = () => (
         <Route path="/developer" element={<ApiKeys />} />
         <Route path="/webhooks" element={<Webhooks />} />
         <Route path="/logs" element={<Events />} />
+        <Route path="/requests" element={<Requests />} />
         <Route path="/team" element={<Team />} />
         <Route path="/audit" element={<Activity />} />
         <Route path="/settings" element={<Settings />} />

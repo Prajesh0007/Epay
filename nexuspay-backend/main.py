@@ -9,6 +9,7 @@ import access
 import commerce
 import hooks
 import insights
+import passkeys
 import stripe
 from access import Body
 from access import stripe_enabled as enabled
@@ -627,6 +628,23 @@ def events(request: Request):
         )
 
 
+@api.get("/api-requests")
+def api_requests(
+    request: Request,
+    failed: bool = False,
+    before: int | None = Query(None, ge=1),
+):
+    with pool.connection() as db:
+        mid = actor(db, request, "events:read").mid
+        rows = db.execute(
+            """SELECT r.*,k.name AS key_name FROM api_requests r LEFT JOIN api_keys k ON k.id=r.api_key
+            WHERE r.merchant=%s AND (NOT %s OR r.status>=400) AND r.id<coalesce(%s::bigint,9223372036854775807)
+            ORDER BY r.id DESC LIMIT 51""",
+            (mid, failed, before),
+        ).fetchall()
+        return ok({"items": rows[:50], "has_more": len(rows) > 50})
+
+
 @api.post("/webhooks/test")
 def test_event(request: Request):
     def run(db, who):
@@ -649,6 +667,6 @@ def retry(request: Request, eid: UUID):
     return mutate(request, {}, run, "webhooks:write")
 
 
-for module in (access, commerce, hooks, insights):
+for module in (access, commerce, hooks, insights, passkeys):
     app.include_router(module.api)
 app.include_router(api)

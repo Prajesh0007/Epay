@@ -12,6 +12,8 @@ WRITES = {
     "orders": {"owner", "admin", "developer"},
     "customers": {"owner", "admin", "developer", "finance", "support"},
     "payment-links": {"owner", "admin", "developer", "finance", "support"},
+    "coupons": {"owner", "admin", "developer", "finance", "support"},
+    "team/two-step": {"owner", "admin"},
     f"payments/{uuid4()}/refund": {"owner", "admin", "developer", "finance", "support"},
     f"payments/{uuid4()}/capture": {"owner", "admin", "developer"},
     "merchants/settlements/trigger": {"owner", "admin", "finance"},
@@ -26,6 +28,8 @@ BODIES = {
     "orders": {"amount": 100},
     "customers": {"name": "A", "email": "a@example.org"},
     "payment-links": {"title": "A", "amount": 100},
+    "coupons": {"code": "ABC", "percent": 5},
+    "team/two-step": {"required": False},
     "subscriptions": {
         "plan_name": "A",
         "amount": 100,

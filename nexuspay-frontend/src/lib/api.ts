@@ -78,6 +78,10 @@ export type Me = {
   user_name: string;
   user_email: string;
   two_factor: boolean;
+  /** The team requires two steps and this sign-in used one. */
+  must_secure: boolean;
+  require_two_step: boolean;
+  email_confirmed: boolean;
   platform_admin: boolean;
   workspaces: { id: string; business_name: string; role: Role }[];
 };
@@ -115,6 +119,8 @@ export type PayLink = {
   customer_name: string | null;
   customer_email: string | null;
   items: { name: string; quantity: number; unit_amount: number }[];
+  tax: number;
+  open_amount: boolean;
 };
 export type Customer = {
   id: string;

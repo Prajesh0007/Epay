@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { CircleCheck, Circle, Plus } from "lucide-react";
 import { CURRENCIES, money, useLoad, type Page, type Payment } from "../lib/api";
@@ -28,6 +28,7 @@ const METHODS: Record<string, string> = {
 function change(now: number, before: number, days: number) {
   if (!before) return `Nothing to compare with in the ${days} days before`;
   const percent = Math.round(((now - before) / before) * 100);
+  if (percent >= 400) return `${Math.round(now / before)} times as much as in the ${days} days before`;
   if (!percent) return `Level with the ${days} days before`;
   return `${Math.abs(percent)}% ${percent > 0 ? "more" : "less"} than the ${days} days before`;
 }
@@ -42,9 +43,17 @@ export default function Home() {
   const currency = picked || recent.data?.items[0]?.currency || "INR";
   const load = useLoad<Insights>(recent.data || recent.error ? `insights?currency=${currency}&days=${days}` : null);
   const empty = recent.data && !recent.data.items.length;
+  // The scene shows 30 columns at most, so longer periods are grouped.
+  const columns = useMemo(() => {
+    const series = load.data?.series ?? [];
+    const size = Math.max(1, Math.ceil(series.length / 30));
+    return Array.from({ length: 30 }, (_, i) =>
+      series.slice(i * size, (i + 1) * size).reduce((sum, d) => sum + d.captured, 0),
+    );
+  }, [load.data]);
   return (
     <>
-      <Head title="Overview" mode="coins">
+      <Head title="Overview" values={columns}>
         <div className="row">
           {can("payments:write") && (
             <Button tone="primary" onClick={() => setCreating(true)}>

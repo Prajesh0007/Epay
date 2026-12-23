@@ -62,7 +62,7 @@ Until a database is connected the website works and the API answers 503. There i
 | `PUBLIC_ORIGIN` | Outside Vercel | The exact address people use, such as `https://pay.example.com` |
 | `CRON_SECRET` | On Vercel | 16 or more characters. Protects the scheduled job |
 | `REDIS_URL` | No | Faster request limits, shared between servers |
-| `SMTP_URL`, `MAIL_FROM` | No | Sends password resets, for example `smtps://user:password@mail.example.com:465` |
+| `SMTP_URL`, `MAIL_FROM` | No | Sends password resets and email confirmations, for example `smtps://user:password@mail.example.com:465` |
 | `TRUSTED_PROXIES` | Behind your own proxy | Networks whose `X-Forwarded-For` is believed |
 | `ALLOW_NETWORKS`, `DENY_NETWORKS` | No | Limit who can call the API. Deny wins |
 | `STRIPE_MERCHANT_ID`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | No | Lets one workspace use Stripe Checkout with a **test** key |

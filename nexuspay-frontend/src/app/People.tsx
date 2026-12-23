@@ -30,7 +30,7 @@ const ABILITIES: [name: string, permission: string][] = [
 ];
 
 export function Team() {
-  const { me, can } = useMe();
+  const { me, can, reload } = useMe();
   const load = useLoad<TeamData>("team");
   const [inviting, setInviting] = useState(false);
   const [link, setLink] = useState<{ email: string; url: string } | null>(null);
@@ -38,7 +38,7 @@ export function Team() {
   const editable = (m: Member) => edit && m.id !== me.user_id && (m.role !== "owner" || can("owner"));
   return (
     <>
-      <Head title="Team" symbol="&">
+      <Head title="Team" object="pass">
         <p className="soft">Give each person only the access they need. Changes take effect on their next click.</p>
         {edit && (
           <div>
@@ -49,6 +49,33 @@ export function Team() {
           </div>
         )}
       </Head>
+      {edit && (
+        <section className="sheet">
+          <div className="row apart">
+            <h2>Two-step sign-in for everyone</h2>
+            <Action
+              tone={me.require_two_step ? "plain" : "primary"}
+              ask={
+                me.require_two_step
+                  ? "A password alone will be enough to open this workspace again."
+                  : "People without a passkey or an authenticator app can open nothing here until they set one up."
+              }
+              done="Saved."
+              run={async () => {
+                await api("team/two-step", { required: !me.require_two_step });
+                reload();
+              }}
+            >
+              {me.require_two_step ? "Stop requiring it" : "Require it"}
+            </Action>
+          </div>
+          <p className="soft">
+            {me.require_two_step
+              ? "On. Everyone needs a passkey or an authenticator app."
+              : "Off. Each person decides whether to protect their own sign-in."}
+          </p>
+        </section>
+      )}
       <Load from={load}>
         {({ members, invitations, roles }) => (
           <div className="stack">
@@ -241,7 +268,7 @@ export function Activity() {
   const load = useLoad<Entry[]>("audit" + (last ? `?before=${last}` : ""));
   return (
     <>
-      <Head title="Activity" symbol="¶">
+      <Head title="Activity" object="vault">
         <p className="soft">Who changed what, and from where. Nobody can edit or delete these lines, not even an owner.</p>
       </Head>
       <div className="sheet">
@@ -305,7 +332,7 @@ export function Admin() {
   const load = useLoad<Shop[]>("admin/merchants?q=" + encodeURIComponent(q));
   return (
     <>
-      <Head title="All workspaces" symbol="◎">
+      <Head title="All workspaces" object="shop">
         <p className="soft">Platform staff only. Suspending a workspace signs everyone out and stops its API keys and payment pages.</p>
       </Head>
       <div className="sheet">

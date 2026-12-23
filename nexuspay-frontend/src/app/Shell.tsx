@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   Building2,
@@ -13,8 +13,11 @@ import {
   Repeat,
   Scale,
   ScrollText,
+  Search,
+  ServerCog,
   Settings,
   ShieldAlert,
+  TicketPercent,
   UserLock,
   UserRound,
   Users,
@@ -23,10 +26,10 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { api, onReauth, useLoad, type Me } from "../lib/api";
+import { api, money, onReauth, useLoad, type Me } from "../lib/api";
 import Stage from "../three/Stage";
-import type { CardFace } from "../three/engine";
-import { Button, Dialog, Field, Form, LampSwitch, Load, Mark, Seal, Select, message, text, toast } from "../ui/kit";
+import type { CardFace, ObjectName } from "../three/engine";
+import { Action, Button, Dialog, Field, Form, LookSwitch, Load, Mark, Notice, Seal, Select, message, text, toast } from "../ui/kit";
 
 const Who = createContext<{ me: Me; reload: () => void } | null>(null);
 export function useMe() {
@@ -45,6 +48,7 @@ const NAV: [heading: string, items: Item[]][] = [
       ["/links", "Payment links", Link2],
       ["/invoices", "Invoices", FileText],
       ["/billing", "Plans", Repeat],
+      ["/discounts", "Discounts", TicketPercent],
       ["/customers", "Customers", UserRound],
     ],
   ],
@@ -62,6 +66,7 @@ const NAV: [heading: string, items: Item[]][] = [
       ["/developer", "API keys", KeyRound, "keys:write"],
       ["/webhooks", "Webhooks", Webhook, "webhooks:write"],
       ["/logs", "Events", ScrollText, "events:read"],
+      ["/requests", "API requests", ServerCog, "events:read"],
     ],
   ],
   [
@@ -79,26 +84,36 @@ const NAV: [heading: string, items: Item[]][] = [
 export function Head({
   title,
   children,
-  symbol,
+  object,
   card,
-  mode = card ? "card" : "token",
+  values,
 }: {
   title: ReactNode;
   children?: ReactNode;
-  symbol?: string;
+  /** What stands beside the heading: an object, a payment card, or columns for daily totals. */
+  object?: ObjectName;
   card?: CardFace;
-  mode?: "token" | "coins" | "card";
+  values?: number[];
 }) {
+  const cards = useMemo(() => card && [card], [card]);
   useEffect(() => {
     if (typeof title === "string") document.title = `${title} | NexusPay`;
   }, [title]);
   return (
-    <div className="head">
+    <div className="head panel">
       <div>
         <h1>{title}</h1>
         {children}
       </div>
-      <Stage mode={mode} symbol={symbol} card={card} />
+      <Stage
+        mode={values ? "skyline" : cards ? "card" : "object"}
+        object={object}
+        cards={cards}
+        values={values}
+        side={0.52}
+        clear={0.3}
+        silk
+      />
     </div>
   );
 }
@@ -142,12 +157,72 @@ function Reauth({ twoFactor }: { twoFactor: boolean }) {
   );
 }
 
+type Found = { kind: "payment" | "link" | "invoice" | "customer"; id: string; title: string; detail: string | null; amount: number | null; currency: string | null };
+const PLACE: Record<Found["kind"], (f: Found) => string> = {
+  payment: (f) => `/payments/${f.id}`,
+  link: () => "/links",
+  invoice: () => "/invoices",
+  customer: (f) => `/customers?q=${encodeURIComponent(f.detail ?? f.title)}`,
+};
+/** Opens with Ctrl K or Cmd K. Finds pages by name, and payments, links and people by what they contain. */
+function Finder({ pages, onClose }: { pages: Item[]; onClose: () => void }) {
+  const [q, setQ] = useState("");
+  const [asked, setAsked] = useState("");
+  const go = useNavigate();
+  useEffect(() => {
+    const wait = setTimeout(() => setAsked(q.trim()), 250);
+    return () => clearTimeout(wait);
+  }, [q]);
+  const load = useLoad<Found[]>(asked.length > 1 ? `search?q=${encodeURIComponent(asked)}` : null);
+  const results: [to: string, title: string, detail: string][] = [
+    ...pages.filter(([, name]) => !q || name.toLowerCase().includes(q.trim().toLowerCase())).map(([to, name]) => [to, name, "Page"] as [string, string, string]),
+    ...(asked.length > 1 && q.trim().length > 1 ? (load.data ?? []) : []).map(
+      (f) => [PLACE[f.kind](f), f.title, [f.amount !== null && money(f.amount, f.currency!), f.detail].filter(Boolean).join(", ")] as [string, string, string],
+    ),
+  ];
+  return (
+    <Dialog title="Find anything" onClose={onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (results[0]) go(results[0][0]);
+          if (results[0]) onClose();
+        }}
+      >
+        <Field label="Name, email, reference or payment id" value={q} onChange={(e) => setQ(e.target.value)} autoFocus autoComplete="off" />
+      </form>
+      <ul className="found" aria-live="polite">
+        {results.map(([to, title, detail], i) => (
+          <li key={to + i}>
+            <Link to={to} onClick={onClose}>
+              {title}
+              <small>{detail}</small>
+            </Link>
+          </li>
+        ))}
+        {!results.length && <li className="soft">{load.loading ? "Looking" : "Nothing found."}</li>}
+      </ul>
+    </Dialog>
+  );
+}
+
 export default function Shell() {
   const load = useLoad<Me>("merchants/me");
   const { pathname, search } = useLocation();
   const go = useNavigate();
   const [open, setOpen] = useState(false);
   const [out, setOut] = useState(false);
+  const [finding, setFinding] = useState(false);
+  useEffect(() => {
+    const press = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setFinding(true);
+      }
+    };
+    window.addEventListener("keydown", press);
+    return () => window.removeEventListener("keydown", press);
+  }, []);
   const main = useRef<HTMLElement>(null);
   const first = useRef(true);
   useEffect(() => {
@@ -171,6 +246,7 @@ export default function Shell() {
         <Load from={load}>{() => null}</Load>
       </main>
     );
+  if (me.must_secure && pathname !== "/security") return <Navigate to="/security" replace />;
   const groups = NAV.map(
     ([heading, items]) => [heading, items.filter(([, , , need]) => !need || me.permissions.includes(need))] as const,
   ).filter(([, items]) => items.length);
@@ -225,6 +301,11 @@ export default function Shell() {
               </div>
             )}
           </div>
+          <Button tone="plain" className="find" onClick={() => setFinding(true)}>
+            <Search size={17} aria-hidden="true" />
+            Find
+            <kbd>Ctrl K</kbd>
+          </Button>
           <nav aria-label="Workspace">
             {groups.map(([heading, items]) => (
               <div key={heading}>
@@ -248,7 +329,7 @@ export default function Shell() {
             )}
           </nav>
           <div className="foot">
-            <LampSwitch />
+            <LookSwitch />
             <Button
               tone="quiet"
               style={{ justifyContent: "flex-start" }}
@@ -267,9 +348,20 @@ export default function Shell() {
           </div>
         </aside>
         <main className="page" id="page" ref={main} tabIndex={-1}>
+          {!me.email_confirmed && (
+            <Notice tone="warn">
+              <div className="row apart">
+                Confirm {me.user_email} with the link we sent you. You need it before you can invite people.
+                <Action tone="quiet" done="We sent a new link." run={() => api("account/confirm-email", {})}>
+                  Send it again
+                </Action>
+              </div>
+            </Notice>
+          )}
           <Outlet />
         </main>
       </div>
+      {finding && !me.must_secure && <Finder pages={groups.flatMap(([, items]) => items)} onClose={() => setFinding(false)} />}
       <Reauth twoFactor={me.two_factor} />
     </Who.Provider>
   );

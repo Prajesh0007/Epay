@@ -1,8 +1,10 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Fingerprint } from "lucide-react";
 import { ApiError, api } from "../lib/api";
+import { signInWithPasskey } from "../lib/passkey";
 import Stage from "../three/Stage";
-import { Field, Form, LampSwitch, Mark, Notice, message, text } from "../ui/kit";
+import { Action, Field, Form, LookSwitch, Mark, Notice, message, text } from "../ui/kit";
 
 /** Every page someone sees before they are signed in shares this frame. */
 function Gate({ title, children }: { title: string; children: ReactNode }) {
@@ -11,14 +13,16 @@ function Gate({ title, children }: { title: string; children: ReactNode }) {
   }, [title]);
   return (
     <div className="gate">
-      <Stage mode="auth" />
+      <div className="panel">
+        <Stage mode="auth" silk />
+      </div>
       <main>
         <div className="row apart">
           <Link to="/" className="brand">
             <Mark />
             NexusPay
           </Link>
-          <LampSwitch />
+          <LookSwitch />
         </div>
         <h1>{title}</h1>
         {children}
@@ -81,6 +85,16 @@ export function SignIn() {
         <Field label="Password" autoComplete="current-password" {...PASSWORD} />
         {code && <OneTimeCode />}
       </Form>
+      <Action
+        className="full"
+        run={async () => {
+          await signInWithPasskey();
+          go(inside(params.get("next")), { replace: true });
+        }}
+      >
+        <Fingerprint size={18} />
+        Use a passkey
+      </Action>
       <div className="row apart">
         <Link to="/forgot">Forgot your password?</Link>
         <Link to="/register">Create an account</Link>
@@ -151,6 +165,35 @@ function useToken() {
     if (location.hash) history.replaceState(history.state, "", location.pathname);
   }, []);
   return token;
+}
+
+export function Confirm() {
+  const token = useToken();
+  const [state, setState] = useState<"asking" | "done" | "expired">("asking");
+  const asked = useRef(false);
+  useEffect(() => {
+    // The link works once, so it must not be sent twice.
+    if (asked.current) return;
+    asked.current = true;
+    api("public/email/confirm", { token })
+      .then(() => setState("done"))
+      .catch(() => setState("expired"));
+  }, [token]);
+  return (
+    <Gate title="Confirm your email">
+      {state === "asking" && <p role="status">Checking your link</p>}
+      {state === "done" && (
+        <Notice tone="good">
+          Your email address is confirmed. <Link to="/dashboard">Open your workspace</Link>
+        </Notice>
+      )}
+      {state === "expired" && (
+        <Notice tone="bad">
+          This link has expired or was already used. <Link to="/dashboard">Ask for a new one from your workspace</Link>
+        </Notice>
+      )}
+    </Gate>
+  );
 }
 
 export function Reset() {

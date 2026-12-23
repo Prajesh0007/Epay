@@ -65,6 +65,7 @@ export const risk = (code: string) => RISKS[code] ?? code.replaceAll("_", " ");
 export const way = (i: Instrument | null, method = "sandbox") =>
   i?.brand ? `${i.brand} ${i.last4 ?? i.vpa ?? ""}`.trim() : method === "stripe" ? "Stripe test" : "Test payment";
 
+const SAMPLE = { brand: "RuPay", number: "4829 1036 7750 2499" };
 export const PAYMENT_COLUMNS: Column<Payment>[] = [
   { head: "Amount", cell: (p) => <Link to={`/payments/${p.id}`}>{money(p.amount, p.currency)}</Link> },
   { head: "State", cell: (p) => <Status of={p.status} /> },
@@ -161,7 +162,7 @@ export function Payments() {
   }
   return (
     <>
-      <Head title="Payments" card={{ brand: "RuPay", number: "4829 1036 7750 2499" }}>
+      <Head title="Payments" card={SAMPLE}>
         <div className="row">
           {can("payments:write") && (
             <Button tone="primary" onClick={() => setCreating(true)}>

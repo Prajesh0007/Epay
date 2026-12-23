@@ -1,49 +1,48 @@
-/**
- * One small WebGL scene used across the product: a payment card, a ribbon of
- * engraved lines like those on a banknote, and coins that travel along it.
- * It runs in a worker, so building it never freezes the page.
- */
+/** Runs one 3D scene. It lives in a worker, so building it never freezes the page. */
 import {
-  ACESFilmicToneMapping,
-  AdditiveBlending,
-  BufferAttribute,
-  BufferGeometry,
-  CanvasTexture,
-  Color,
-  CylinderGeometry,
+  NeutralToneMapping,
   DirectionalLight,
-  ExtrudeGeometry,
   Group,
-  LineSegments,
   Mesh,
-  MeshPhysicalMaterial,
-  MeshStandardMaterial,
-  NormalBlending,
   PerspectiveCamera,
-  PMREMGenerator,
   Scene,
-  ShaderMaterial,
-  Shape,
-  ShapeGeometry,
-  SRGBColorSpace,
+  SphereGeometry,
   Vector2,
   Vector3,
   WebGLRenderer,
+  type Material,
+  type Texture,
 } from "three";
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { card, coin, makers, paidSeal, skyline, terminal, vault, type ObjectName } from "./objects";
+import { turned, wire } from "./parts";
+import { INK, materials, silk, studio, TURN, type CardFace } from "./studio";
 
-export type StageMode = "hero" | "story" | "auth" | "card" | "coins" | "token";
-export type CardFace = { brand: string; number: string; color?: string };
-export type StageOptions = {
+export type { CardFace, ObjectName };
+export type StageMode = "hero" | "story" | "auth" | "card" | "fan" | "vault" | "object" | "skyline";
+export type StageLook = {
+  night: boolean;
+  /** Dunes of silk along the bottom of the scene. */
+  silk?: boolean;
+  /** On wide canvases, how far right (or left, below zero) of the middle things stand. From -1 to 1. */
+  side?: number;
+  /** Keep the silk away from this share of the width, where text stands. */
+  clear?: number;
+  /** One face for "card", several for "fan". */
+  cards?: CardFace[];
+  /** Which card is in front, or which of `values` applies. */
+  pick?: number;
+  /** What to show when the mode is "object". */
+  object?: ObjectName;
+  /** Column heights for "skyline", or how far the door stands open for each choice in "vault". */
+  values?: number[];
+};
+export type StageOptions = StageLook & {
   width: number;
   height: number;
   /** Device pixels for each CSS pixel. */
   ratio: number;
   small: boolean;
   still: boolean;
-  uv: boolean;
-  card?: CardFace;
-  symbol?: string;
 };
 export type Stage = {
   /** Settles when the shaders are compiled and the first picture is drawn. */
@@ -53,241 +52,31 @@ export type Stage = {
   point(x: number, y: number): void;
   setVisible(on: boolean): void;
   setProgress(value: number): void;
-  setUv(on: boolean): void;
-  setCard(face: CardFace): void;
+  setNight(on: boolean): void;
+  setCards(faces: CardFace[]): void;
+  setPick(index: number): void;
+  setValues(values: number[]): void;
+  setObject(name: ObjectName): void;
   dispose(): void;
 };
 
-const W = 3.4;
-const H = 2.14;
-const COINS = ["₹", "$", "€", "£", "₹"];
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
+/** Slow start and slow finish. */
+const ease = (t: number) => t * t * (3 - 2 * t);
 
-/** The closed path that the ribbon and the coins share. */
-function path(a: number, out: Vector3) {
-  return out.set(3.5 * Math.cos(a), 1.15 * Math.sin(2 * a), 1.7 * Math.sin(a));
-}
-
-function plate(width: number, height: number, r: number) {
-  const s = new Shape();
-  const x = width / 2;
-  const y = height / 2;
-  s.moveTo(-x + r, -y);
-  s.lineTo(x - r, -y).absarc(x - r, -y + r, r, -Math.PI / 2, 0, false);
-  s.lineTo(x, y - r).absarc(x - r, y - r, r, 0, Math.PI / 2, false);
-  s.lineTo(-x + r, y).absarc(-x + r, y - r, r, Math.PI / 2, Math.PI, false);
-  s.lineTo(-x, -y + r).absarc(-x + r, -y + r, r, Math.PI, Math.PI * 1.5, false);
-  return s;
-}
-
-function drawing(width: number, height: number, draw: (c: OffscreenCanvasRenderingContext2D) => void) {
-  const canvas = new OffscreenCanvas(width, height);
-  const context = canvas.getContext("2d");
-  if (!context) throw Error("Canvas is not available");
-  draw(context);
-  const texture = new CanvasTexture(canvas);
-  texture.colorSpace = SRGBColorSpace;
-  texture.anisotropy = 8;
-  return texture;
-}
-
-/** A guilloche rosette, the interlaced curve that printers use against forgery. */
-function rosette(c: OffscreenCanvasRenderingContext2D, x: number, y: number, size: number, petals: number, rings: number) {
-  for (let k = 0; k < rings; k++) {
-    c.beginPath();
-    for (let i = 0; i <= 360; i++) {
-      const a = (i / 360) * Math.PI * 2;
-      const r = size * (0.62 + 0.3 * Math.cos(petals * a + (k / rings) * Math.PI * 2) * Math.sin((petals / 2) * a));
-      const px = x + Math.cos(a) * r * (0.5 + k / rings / 2);
-      const py = y + Math.sin(a) * r * (0.5 + k / rings / 2);
-      if (i) c.lineTo(px, py);
-      else c.moveTo(px, py);
-    }
-    c.stroke();
-  }
-}
-
-const FONT = '"Anek Latin Variable", "Anek Latin", system-ui, sans-serif';
-
-function front({ brand, number, color = "#0b4a40" }: CardFace) {
-  return drawing(1360, 856, (c) => {
-    const base = new Color(color);
-    // Light brand colors are darkened so the white print stays readable.
-    const tone = base.getHSL({ h: 0, s: 0, l: 0 });
-    base.setHSL(tone.h, tone.s, Math.min(tone.l, 0.32));
-    const deep = base.clone().multiplyScalar(0.42);
-    const glow = c.createLinearGradient(0, 0, 1360, 856);
-    glow.addColorStop(0, "#" + base.getHexString());
-    glow.addColorStop(1, "#" + deep.getHexString());
-    c.fillStyle = glow;
-    c.fillRect(0, 0, 1360, 856);
-    c.lineWidth = 1.3;
-    c.strokeStyle = "rgba(255, 226, 158, 0.34)";
-    rosette(c, 1040, 420, 470, 12, 26);
-    c.strokeStyle = "rgba(190, 255, 235, 0.2)";
-    rosette(c, 190, 900, 420, 8, 18);
-    c.fillStyle = "#f7fbf6";
-    c.textBaseline = "alphabetic";
-    c.font = `700 76px ${FONT}`;
-    c.fillText("NexusPay", 82, 146);
-    // Contact plate
-    c.fillStyle = "#f2c25a";
-    c.beginPath();
-    c.roundRect(84, 268, 160, 122, 22);
-    c.fill();
-    c.strokeStyle = "rgba(60, 40, 0, 0.55)";
-    c.lineWidth = 3;
-    c.beginPath();
-    for (const y of [309, 350]) {
-      c.moveTo(84, y);
-      c.lineTo(136, y);
-      c.moveTo(192, y);
-      c.lineTo(244, y);
-    }
-    c.roundRect(136, 290, 56, 78, 14);
-    c.stroke();
-    // Digits grow from left to right, like the serial number on a rupee note.
-    c.fillStyle = "#fffdf2";
-    let x = 84;
-    [...number].forEach((digit, i) => {
-      c.font = `650 ${74 + i * 3.4}px ${FONT}`;
-      c.fillText(digit, x, 596);
-      x += c.measureText(digit).width + 5;
-    });
-    c.font = `500 40px ${FONT}`;
-    c.fillStyle = "rgba(247, 251, 246, 0.85)";
-    c.fillText("Test mode only", 86, 762);
-    c.textAlign = "right";
-    c.font = `750 62px ${FONT}`;
-    c.fillStyle = "#fffdf2";
-    c.fillText(brand, 1280, 764);
-  });
-}
-
-function back() {
-  return drawing(1360, 856, (c) => {
-    c.fillStyle = "#08332d";
-    c.fillRect(0, 0, 1360, 856);
-    c.strokeStyle = "rgba(255, 226, 158, 0.22)";
-    rosette(c, 680, 560, 620, 16, 24);
-    c.fillStyle = "#041a17";
-    c.fillRect(0, 96, 1360, 150);
-    c.fillStyle = "#eef4ec";
-    c.fillRect(84, 330, 840, 104);
-    c.fillStyle = "#0a2a28";
-    c.font = `600 46px ${FONT}`;
-    c.fillText("Simulated money. No real funds move.", 108, 398);
-  });
-}
-
-function coinFace(symbol: string) {
-  return drawing(256, 256, (c) => {
-    c.fillStyle = "#e9a92c";
-    c.fillRect(0, 0, 256, 256);
-    c.strokeStyle = "rgba(92, 52, 0, 0.45)";
-    c.lineWidth = 1.4;
-    rosette(c, 128, 128, 128, 14, 9);
-    c.lineWidth = 6;
-    c.beginPath();
-    c.arc(128, 128, 112, 0, Math.PI * 2);
-    c.stroke();
-    c.fillStyle = "#e9a92c";
-    c.beginPath();
-    c.arc(128, 128, 66, 0, Math.PI * 2);
-    c.fill();
-    c.fillStyle = "#5a3300";
-    c.font = `800 124px ${FONT}`;
-    c.textAlign = "center";
-    c.textBaseline = "middle";
-    c.fillText(symbol, 128, 136);
-  });
-}
-
-const RIBBON_VERTEX = /* glsl */ `
-  attribute vec2 place;
-  uniform float time;
-  uniform float spread;
-  uniform vec2 lamp;
-  uniform float aspect;
-  varying float line;
-  varying float light;
-  varying float near;
-  vec3 curve(float a) { return vec3(3.5 * cos(a), 1.15 * sin(2.0 * a), 1.7 * sin(a)); }
-  void main() {
-    float a = place.x * 6.2831853;
-    vec3 c = curve(a);
-    vec3 t = normalize(curve(a + 0.01) - c);
-    vec3 n = normalize(cross(t, vec3(0.0, 1.0, 0.25)));
-    vec3 b = cross(t, n);
-    float phase = place.y * 6.2831853 + a * 2.0 + time * 0.16;
-    float weave = 0.2 * cos(9.0 * a + place.y * 18.849556 - time * 0.22);
-    float r = (0.68 + weave) * spread;
-    vec3 p = c + r * (cos(phase) * n + 0.62 * sin(phase) * b);
-    vec4 view = modelViewMatrix * vec4(p, 1.0);
-    gl_Position = projectionMatrix * view;
-    line = place.y;
-    near = clamp((view.z + 13.0) / 9.0, 0.0, 1.0);
-    vec2 d = gl_Position.xy / gl_Position.w - lamp;
-    d.x *= aspect;
-    light = smoothstep(0.85, 0.0, length(d));
-  }
-`;
-const RIBBON_FRAGMENT = /* glsl */ `
-  uniform vec3 ink;
-  uniform vec3 gold;
-  uniform vec3 thread;
-  uniform vec3 glow;
-  uniform float uv;
-  varying float line;
-  varying float light;
-  varying float near;
-  void main() {
-    float band = smoothstep(0.55, 0.9, 0.5 + 0.5 * cos(line * 12.566371));
-    vec3 day = mix(ink, gold, band);
-    vec3 night = mix(thread, glow, 0.5 + 0.5 * cos(line * 18.849556));
-    // Fluorescent fibres show only where the lamp shines.
-    vec3 color = mix(mix(day, thread, light * 0.75), night, uv);
-    float alpha = mix(0.2 + 0.5 * near, 0.1 + 0.25 * near + 0.65 * light, uv);
-    gl_FragColor = vec4(color, alpha);
-  }
-`;
-
-function ribbon(lines: number, steps: number) {
-  const place = new Float32Array(lines * steps * 4);
-  let at = 0;
-  for (let k = 0; k < lines; k++)
-    for (let i = 0; i < steps; i++) {
-      place[at++] = i / steps;
-      place[at++] = k / lines;
-      place[at++] = (i + 1) / steps;
-      place[at++] = k / lines;
-    }
-  const geometry = new BufferGeometry();
-  geometry.setAttribute("place", new BufferAttribute(place, 2));
-  // Positions are computed on the GPU, but three still needs a vertex count.
-  geometry.setAttribute("position", new BufferAttribute(new Float32Array((place.length / 2) * 3), 3));
-  const material = new ShaderMaterial({
-    vertexShader: RIBBON_VERTEX,
-    fragmentShader: RIBBON_FRAGMENT,
-    transparent: true,
-    depthWrite: false,
-    uniforms: {
-      time: { value: 0 },
-      spread: { value: 1 },
-      lamp: { value: new Vector2(0.2, 0.1) },
-      aspect: { value: 1 },
-      uv: { value: 0 },
-      ink: { value: new Color("#0b5c4c") },
-      gold: { value: new Color("#d98a00") },
-      thread: { value: new Color("#e0307f") },
-      glow: { value: new Color("#5fe6df") },
-    },
-  });
-  const mesh = new LineSegments(geometry, material);
-  mesh.frustumCulled = false;
-  return { mesh, material };
-}
+/** Half the width and height that must stay in view, whatever the shape of the canvas. */
+const ROOM: Record<StageMode, [number, number]> = {
+  hero: [2.75, 2.15],
+  story: [2.5, 2.1],
+  auth: [1.9, 2],
+  card: [2.05, 1.4],
+  fan: [2.75, 2.05],
+  vault: [2.5, 1.75],
+  object: [1.35, 1.4],
+  skyline: [2.75, 1.45],
+};
+const ZOOM = Math.tan((15 * Math.PI) / 180);
 
 /** Browsers without a usable graphics processor draw 3D on the main processor, which freezes the page. */
 function simulated(gl: WebGLRenderingContext | WebGL2RenderingContext) {
@@ -296,11 +85,7 @@ function simulated(gl: WebGLRenderingContext | WebGL2RenderingContext) {
   return /swiftshader|llvmpipe|softpipe|basic render/i.test(name);
 }
 
-export function mount(
-  canvas: OffscreenCanvas,
-  mode: StageMode,
-  options: StageOptions,
-): Stage {
+export function mount(canvas: OffscreenCanvas, mode: StageMode, options: StageOptions): Stage {
   const renderer = new WebGLRenderer({
     canvas,
     alpha: true,
@@ -313,79 +98,269 @@ export function mount(
     renderer.forceContextLoss();
     throw Error("3D would be too slow here");
   }
-  renderer.toneMapping = ACESFilmicToneMapping;
+  renderer.toneMapping = NeutralToneMapping;
   renderer.setPixelRatio(Math.min(options.ratio, 1.75));
   const scene = new Scene();
-  const camera = new PerspectiveCamera(34, 1, 0.1, 60);
-  const generator = new PMREMGenerator(renderer);
-  const room = new RoomEnvironment();
-  const environment = generator.fromScene(room, 0.04);
-  scene.environment = environment.texture;
-  const key = new DirectionalLight("#fff4dc", 2.2);
-  key.position.set(-3, 5, 6);
-  scene.add(key);
+  const camera = new PerspectiveCamera(30, 1, 0.1, 60);
+  const lights = studio(renderer);
+  scene.environment = lights.texture;
+  const lamp = new DirectionalLight("#ffffff", 1.4);
+  lamp.position.set(-3, 5, 6);
+  scene.add(lamp);
   const world = new Group();
   scene.add(world);
-
-  const { small } = options;
-  const lines = mode === "card" || mode === "token" ? null : ribbon(small ? 56 : 84, small ? 260 : 380);
-  if (lines) world.add(lines.mesh);
-
-  // The card
-  const card = new Group();
-  const edge = new MeshPhysicalMaterial({ color: "#0a3b34", roughness: 0.35, metalness: 0.4 });
-  const body = new ExtrudeGeometry(plate(W, H, 0.17), {
-    depth: 0.045,
-    bevelEnabled: true,
-    bevelSize: 0.012,
-    bevelThickness: 0.012,
-    bevelSegments: 3,
-    curveSegments: 14,
-  });
-  body.translate(0, 0, -0.0225);
-  card.add(new Mesh(body, edge));
-  const sheet = new ShapeGeometry(plate(W, H, 0.17), 14);
-  const spots = sheet.attributes.position;
-  const uvs = sheet.attributes.uv;
-  for (let i = 0; i < spots.count; i++) uvs.setXY(i, spots.getX(i) / W + 0.5, spots.getY(i) / H + 0.5);
-  const finish = { roughness: 0.38, metalness: 0.12, clearcoat: 1, clearcoatRoughness: 0.12, iridescence: 0.45 };
-  const face = new MeshPhysicalMaterial({ ...finish, map: front(options.card ?? { brand: "RuPay", number: "4829 1036 7750 2499" }) });
-  const reverse = new MeshPhysicalMaterial({ ...finish, map: back() });
-  const top = new Mesh(sheet, face);
-  top.position.z = 0.037;
-  const under = new Mesh(sheet, reverse);
-  under.position.z = -0.037;
-  under.rotation.y = Math.PI;
-  card.add(top, under);
-  if (mode !== "coins" && mode !== "token") world.add(card);
-
-  // Coins
-  const disc = new CylinderGeometry(0.42, 0.42, 0.09, 56);
-  const rim = new MeshStandardMaterial({ color: "#e2a02a", metalness: 0.95, roughness: 0.28 });
-  const struck = mode === "card" ? [] : mode === "token" ? [options.symbol ?? "₹"] : COINS;
-  const coins = struck.map((symbol) => {
-    const cap = new MeshStandardMaterial({ map: coinFace(symbol), metalness: 0.55, roughness: 0.34 });
-    const coin = new Mesh(disc, [rim, cap, cap]);
-    world.add(coin);
-    return coin;
-  });
+  const paint = materials();
+  const dunes = options.silk ? silk(options.small ? 90 : 150) : null;
+  if (dunes) scene.add(dunes);
 
   const pointer = new Vector2();
   const eased = new Vector2();
-  const spot = new Vector3();
   let progress = 0;
   let shown = 0;
-  let uv = options.uv ? 1 : 0;
-  let uvNow = uv;
-  let flip = 0;
+  let night = options.night ? 1 : 0;
+  let nightNow = night;
+  let pick = options.pick ?? 0;
   let turn = 0;
+  let spin = 0;
+  let time = 0;
+  let pull = 1;
+  let still = options.still;
+  const float = (pace = 0.7, size = 0.05) => Math.sin(time * pace) * size;
+
+  // --- What stands on the stage, and how it moves
+
+  let arrange = () => {};
+  let printCard = (_: CardFace) => {};
+  let setValues = (_: number[]) => {};
+  let show = (_: ObjectName) => {};
+  const faces = options.cards?.length ? options.cards : [{ brand: "RuPay", number: "4829 1036 7750 2499" }];
+
+  const ball = new SphereGeometry(1, 56, 36);
+  /** Balls that drift around the main thing, each at its own pace. */
+  function balls(list: [material: Material, r: number, x: number, y: number, z: number][]) {
+    const set = list.map(([material, r, x, y, z]) => {
+      const one = new Mesh(ball, material);
+      one.scale.setScalar(r);
+      world.add(one);
+      return { one, x, y, z };
+    });
+    return (spread = 1) =>
+      set.forEach(({ one, x, y, z }, i) =>
+        one.position.set(
+          x * spread + Math.sin(time * 0.31 + i * 2) * 0.07 + eased.x * z * 0.07,
+          y * spread + Math.sin(time * 0.6 + i * 1.7) * 0.1 - eased.y * z * 0.05,
+          z,
+        ),
+      );
+  }
+  function orbit(rx: number, ry: number) {
+    const line = new Mesh(
+      wire(
+        Array.from({ length: 24 }, (_, i) => [Math.cos((i / 24) * TURN) * rx, Math.sin((i / 24) * TURN) * ry, 0]),
+        0.009,
+        true,
+        180,
+      ),
+      paint.mist,
+    );
+    world.add(line);
+    return line;
+  }
+
+  if (mode === "hero") {
+    const stack = new Group();
+    world.add(stack);
+    const front = card(paint, faces[0]);
+    const pane = card(paint, faces[0], true);
+    const rear = card(paint, faces[1] ?? { ...faces[0], color: INK.night });
+    stack.add(rear.group, pane.group, front.group);
+    const drift = balls([
+      [paint.steel, 0.32, 2.05, 1.42, 0.5],
+      [paint.cobalt, 0.4, 2.05, -1.2, 0.9],
+      [paint.steel, 0.14, -2.15, -0.72, 0.8],
+      [paint.white, 0.18, -1.65, 1.45, -0.4],
+    ]);
+    const ring = orbit(2.75, 1.5);
+    arrange = () => {
+      // The cards slide out of one another once, when the page opens.
+      const out = still ? 1 : ease(clamp((time - 0.15) / 1.7));
+      stack.rotation.set(-0.5 + eased.y * 0.16, -0.42 + eased.x * 0.28 + (1 - out) * -0.9, 0.36);
+      stack.position.y = 0.08 + float();
+      front.group.position.set(-0.1, 0.34 * out, 0.62 * out);
+      pane.group.position.set(0.18 * out, -0.02, 0);
+      rear.group.position.set(0.46 * out, -0.36 * out, -0.62 * out);
+      ring.rotation.set(1.02, 0.2 + eased.x * 0.08, 0.28 + time * 0.02);
+      drift(0.55 + 0.45 * out);
+    };
+  } else if (mode === "auth") {
+    const lock = makers.padlock(paint);
+    lock.group.scale.setScalar(1.2);
+    const pay = card(paint, faces[0]);
+    pay.group.scale.setScalar(0.62);
+    world.add(lock.group, pay.group);
+    const drift = balls([
+      [paint.steel, 0.27, 1.42, 1.25, 0.2],
+      [paint.white, 0.17, -1.5, 1.0, 0.4],
+      [paint.cobalt, 0.13, 1.5, -0.7, 0.9],
+    ]);
+    const ring = orbit(1.9, 1.1);
+    arrange = () => {
+      const near = still ? 1 : ease(clamp(time / 1.6));
+      lock.group.position.y = 0.18 + float();
+      lock.group.rotation.set(0.06 + eased.y * 0.25, -0.42 + eased.x * 0.45, 0);
+      // The card slides in behind the lock that protects it.
+      pay.group.position.set(mix(-2.4, -0.5, near), mix(-0.9, -0.62, near) + float(0.9), -0.62);
+      pay.group.rotation.set(-0.12 + eased.y * 0.2, 0.24 + eased.x * 0.3, 0.16);
+      ring.rotation.set(1.12, 0, 0.3 + time * 0.02);
+      drift();
+    };
+  } else if (mode === "story") {
+    const till = terminal(paint, false);
+    const pay = card(paint, faces[0]);
+    const jar = new Group();
+    const wall = new Mesh(
+      turned([[0, -0.92], [0.6, -0.92], [0.72, -0.8], [0.74, 0.5], [0.66, 0.72], [0.66, 0.86], [0.74, 0.9]], 64),
+      paint.glass,
+    );
+    wall.renderOrder = 4;
+    const lip = new Mesh(turned([[0.66, 0.84], [0.76, 0.86], [0.78, 0.93], [0.7, 0.96], [0.66, 0.92]], 64), paint.white);
+    jar.add(wall, lip);
+    const coins = [paint.cobalt, paint.white, paint.mist, paint.cobalt, paint.coral].map((m) => coin(paint, "₹", 0.4, m));
+    world.add(till, pay.group, jar, ...coins);
+    const drift = balls([
+      [paint.steel, 0.22, -2.1, 1.35, -0.6],
+      [paint.white, 0.14, 2.05, 1.2, 0.2],
+    ]);
+    const from = new Vector3();
+    const to = new Vector3();
+    arrange = () => {
+      // Tap, capture, refund, settle.
+      const s = shown * 3;
+      const lift = ease(clamp(s));
+      const back = ease(clamp(s - 1));
+      const close = ease(clamp(s - 2));
+      till.scale.setScalar(mix(1.05, 0.78, lift));
+      till.position.set(mix(0.25, -1.15, lift), mix(-0.25, -0.05, lift) + float(0.6, 0.03), mix(0, -0.9, lift));
+      till.rotation.set(-0.42 + eased.y * 0.12, mix(-0.42, 0.42, lift) + eased.x * 0.2, mix(0.08, -0.05, lift));
+      const tap = (1 - lift) * Math.max(0, Math.sin(time * 1.5)) * 0.16;
+      pay.group.scale.setScalar(mix(0.68, 0.6, lift));
+      pay.group.position.set(mix(-0.75, -0.85, lift) + tap, mix(0.95, 1.28, lift) - tap * 0.6 + float(), mix(1.25, 0.4, lift));
+      pay.group.rotation.set(mix(-0.6, -0.3, lift) + eased.y * 0.2, mix(0.35, 0.3, lift) + eased.x * 0.3, mix(0.3, 0.12, lift));
+      const open = lift * (1 - close);
+      jar.scale.setScalar(Math.max(0.001, open));
+      jar.position.set(1.05, -0.68, 0.7);
+      coins.forEach((c, i) => {
+        // Coins leave the card one after another, drop into the jar, and later stand in one stack.
+        const go = ease(clamp(lift * 1.9 - i * 0.18));
+        from.copy(pay.group.position);
+        to.set(1.05 + Math.sin(i * 2.4) * 0.16, -1.36 + i * 0.25, 0.7 + Math.cos(i * 1.9) * 0.14);
+        c.position.lerpVectors(from, to, go);
+        c.position.y += Math.sin(go * Math.PI) * 1.05;
+        c.rotation.set(mix(time + i, -Math.PI / 2 + Math.sin(i * 3) * 0.24, go), mix(0.4, Math.cos(i * 2) * 0.2, go), 0);
+        let size = go;
+        if (i === 4) {
+          c.position.lerp(from, back);
+          c.position.y += Math.sin(back * Math.PI) * 0.8;
+          c.rotation.x += back * 5;
+          size *= 1 - clamp(back * 6 - 5);
+        }
+        to.set(0.85, -1.3 + i * 0.235, 1.2);
+        c.position.lerp(to, close);
+        c.rotation.x = mix(c.rotation.x, -Math.PI / 2, close);
+        c.rotation.y *= 1 - close;
+        c.scale.setScalar(Math.max(0.001, size * mix(1, 1.55, close)));
+      });
+      drift();
+    };
+  } else if (mode === "card") {
+    const pay = card(paint, faces[0]);
+    world.add(pay.group);
+    printCard = (face) => {
+      pay.print(face);
+      spin += TURN;
+    };
+    // After payment a seal lands on the card.
+    const seal = paidSeal(paint);
+    world.add(seal);
+    arrange = () => {
+      const paid = ease(clamp(shown));
+      pay.group.position.set(0, float() - paid * 0.1, -paid * 0.5);
+      pay.group.rotation.set(-0.1 + eased.y * 0.28 - paid * 0.3, eased.x * 0.5 - 0.18 + turn, 0.03);
+      seal.scale.setScalar(Math.max(0.001, paid));
+      seal.position.set(0, 0.05 + float(1), mix(3, 0.62, paid));
+      seal.rotation.set(eased.y * 0.25, (1 - paid) * 5 + eased.x * 0.4, 0);
+    };
+  } else if (mode === "fan") {
+    const fan = faces.map((face) => {
+      const { group } = card(paint, face);
+      world.add(group);
+      return group;
+    });
+    const from = fan.map((_, i) => ({ order: i }));
+    arrange = () => {
+      fan.forEach((c, i) => {
+        // Distance behind the chosen card, eased so cards slide past each other.
+        const goal = (i - pick + fan.length) % fan.length;
+        from[i].order += (goal - from[i].order) * pull;
+        const o = from[i].order;
+        const front = clamp(1 - o);
+        c.position.set(mix(o * 0.3 - 0.1, -0.25, front), mix(o * 0.42 - 0.28, -0.45 + float(), front), mix(-o * 0.62, 0.85, front));
+        c.rotation.set(-0.24 + eased.y * 0.2, -0.36 + eased.x * 0.36 + front * 0.16, mix(0.05 + o * 0.075, 0.03, front));
+      });
+    };
+  } else if (mode === "vault") {
+    const safe = vault(paint);
+    world.add(safe.group);
+    let door = 0;
+    arrange = () => {
+      door += ((options.values?.[pick] ?? 0) - door) * pull * 0.5;
+      safe.set(door);
+      safe.group.position.set(-0.55, 0.12 + float(0.6, 0.03), 0);
+      safe.group.rotation.set(0.1 + eased.y * 0.12, -0.26 + eased.x * 0.24, 0);
+    };
+  } else if (mode === "skyline") {
+    const city = skyline(paint, options.values?.length || 30);
+    world.add(city.group);
+    city.set(options.values ?? []);
+    setValues = city.set;
+    arrange = () => {
+      city.grow(still ? 1 : pull * 0.45);
+      city.group.position.y = -0.1;
+      city.group.rotation.set(0.24 + eased.y * 0.08, -0.4 + eased.x * 0.3 + float(0.3, 0.06), 0);
+    };
+  } else {
+    const holder = new Group();
+    world.add(holder);
+    let name = options.object ?? "terminal";
+    let thing = makers[name](paint);
+    let since = 0;
+    holder.add(thing.group);
+    show = (next) => {
+      if (next === name) return;
+      name = next;
+      const old = thing.group;
+      holder.remove(old);
+      old.traverse((item) => item instanceof Mesh && item.geometry.dispose());
+      thing = makers[next](paint);
+      holder.add(thing.group);
+      since = time;
+    };
+    arrange = () => {
+      thing.move?.(time);
+      const arrive = still ? 1 : ease(clamp((time - since) / 1.1));
+      holder.position.y = float();
+      holder.scale.setScalar(mix(0.6, 1, arrive));
+      holder.rotation.set(0.1 + eased.y * 0.35, eased.x * 0.6 + Math.sin(time * 0.45) * 0.4 + (1 - arrive) * 2.4, 0);
+    };
+  }
+
+  // --- The loop
+
   let frame = 0;
   let visible = true;
   let alive = true;
-  let last = performance.now();
-  let time = 4;
-  let still = options.still;
   let compiled = false;
+  let last = performance.now();
   let pace = 16;
   let sharp = true;
 
@@ -395,67 +370,18 @@ export function mount(
     if (pace < 48) return;
     pace = 16;
     if (sharp) renderer.setPixelRatio(Math.min(1, renderer.getPixelRatio() * 0.6));
-    else still = true;
+    else {
+      still = true;
+      time = Math.max(time, 4);
+    }
     sharp = false;
   }
 
   function theme(value: number) {
-    renderer.toneMappingExposure = mix(1.05, 0.62, value);
-    scene.environmentIntensity = mix(0.85, 0.4, value);
-    key.intensity = mix(2.2, 0.7, value);
-    if (lines) {
-      lines.material.uniforms.uv.value = value;
-      lines.material.blending = value > 0.5 ? AdditiveBlending : NormalBlending;
-    }
-  }
-
-  /** How the scene is arranged for each stage of a payment in the story. */
-  function arrange() {
-    const float = Math.sin(time * 0.7) * 0.06;
-    if (mode === "hero" || mode === "auth") {
-      card.position.set(0, float, 0.35);
-      card.rotation.set(-0.2 - eased.y * 0.22, -0.42 + eased.x * 0.4, 0.14);
-      coins.forEach((coin, i) => {
-        path(time * 0.12 + (i / coins.length) * Math.PI * 2, spot);
-        coin.position.copy(spot);
-        coin.rotation.set(time * 0.5 + i, time * 0.35 + i * 2, 0);
-      });
-    } else if (mode === "story") {
-      const s = shown * 3;
-      const paid = clamp(s);
-      const returned = clamp(s - 1);
-      const settled = clamp(s - 2);
-      card.position.set(mix(0, -1.1, paid) - settled * 0.7, float + mix(0, 0.45, settled), mix(0.6, -0.5, paid));
-      card.rotation.set(mix(-0.12, -0.3, paid), mix(-0.25, 0.5, paid) + eased.x * 0.25, mix(0.05, 0.12, paid));
-      if (lines) lines.material.uniforms.spread.value = mix(1.25, 0.55, settled) - returned * 0.2;
-      coins.forEach((coin, i) => {
-        const first = i === 0;
-        const back = i === 1;
-        const size = first ? paid : back ? returned : settled;
-        coin.scale.setScalar(Math.max(0.001, size * (first ? 1.5 - settled * 0.4 : 1.1)));
-        const out = back ? returned * (1 - settled) : 0;
-        coin.position.set(
-          mix(first ? 1.45 : 1.6 - out * 3.6, 1.7, settled),
-          mix(first ? 0.1 + float : -0.4 - out * 0.9, -1 + i * 0.13, settled),
-          mix(1.1, 0.8, settled),
-        );
-        coin.rotation.set(mix(Math.PI / 2 - 0.25, 0.12, settled), mix(Math.sin(time * 0.6 + i) * 0.4, 0, settled), 0);
-      });
-    } else if (mode === "coins") {
-      coins.forEach((coin, i) => {
-        coin.scale.setScalar(2.1);
-        coin.position.set(Math.sin(i * 2.1) * 0.09, -0.95 + i * 0.24 + (i === 4 ? 0.45 + float * 2 : 0), 0);
-        coin.rotation.set(i === 4 ? 0.5 : 0.02, time * (i === 4 ? 0.5 : 0) + i, i === 4 ? 0.2 : 0);
-      });
-      world.rotation.set(0.42 + eased.y * 0.1, eased.x * 0.4, 0);
-    } else if (mode === "token") {
-      coins[0].scale.setScalar(3.1);
-      coins[0].position.set(0, float, 0);
-      coins[0].rotation.set(Math.PI / 2 - 0.2 + eased.y * 0.3, Math.PI / 2, Math.sin(time * 0.5) * 0.4 + eased.x * 0.5);
-    } else {
-      card.position.set(0, float, 0);
-      card.rotation.set(-0.1 - eased.y * 0.3, eased.x * 0.55 - 0.16 + turn, 0.03);
-    }
+    renderer.toneMappingExposure = mix(1.05, 0.9, value);
+    scene.environmentIntensity = mix(0.85, 0.62, value);
+    lamp.intensity = mix(1.7, 1.2, value);
+    if (dunes) dunes.material.uniforms.night.value = value;
   }
 
   function draw(now: number) {
@@ -464,17 +390,14 @@ export function mount(
     const step = Math.min(0.05, (now - last) / 1000);
     if (!still) adapt(now - last);
     last = now;
-    const pull = still ? 1 : 1 - Math.exp(-step * 5);
+    pull = still ? 1 : 1 - Math.exp(-step * 5);
     if (!still) time += step;
     eased.lerp(pointer, pull);
     shown += (progress - shown) * pull;
-    uvNow += (uv - uvNow) * pull;
-    turn += (flip - turn) * pull;
-    theme(uvNow);
-    if (lines) {
-      lines.material.uniforms.time.value = time;
-      lines.material.uniforms.lamp.value.set(eased.x, -eased.y);
-    }
+    nightNow += (night - nightNow) * pull;
+    turn += (spin - turn) * pull;
+    theme(nightNow);
+    if (dunes) dunes.material.uniforms.time.value = time + 20;
     arrange();
     renderer.render(scene, camera);
     if (visible && !still) frame = requestAnimationFrame(draw);
@@ -489,22 +412,28 @@ export function mount(
     if (!width || !height) return;
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
-    // Keep the whole arrangement in view on narrow screens.
-    const reach = mode === "card" ? 6.6 : mode === "coins" ? 9.5 : mode === "token" ? 5.6 : 11.5;
-    camera.position.set(0, mode === "coins" ? 0.2 : 0.35, reach * Math.max(1, 1.12 / camera.aspect));
+    const [w, h] = ROOM[mode];
+    const wide = camera.aspect > 1.05 && !options.small;
+    // Text shares wide canvases, so only part of the width belongs to the scene.
+    const share = wide && options.side ? 0.56 : 1;
+    const far = Math.max(h / ZOOM, w / (ZOOM * camera.aspect * share));
+    camera.position.set(0, 0, far);
     camera.lookAt(0, 0, 0);
-    camera.updateProjectionMatrix();
-    if (mode === "hero") {
-      // Beside the headline on wide screens, centered above it on narrow ones.
-      const beside = camera.aspect > 1.05;
-      world.position.x = beside ? 0.7 : 0;
-      world.scale.setScalar(beside ? 0.84 : 1);
+    // Shifting the picture, instead of the things in it, keeps them free of wide-angle distortion.
+    const shift = wide ? ((options.side ?? 0) * width) / 2 : 0;
+    camera.setViewOffset(width, height, -shift, 0, width, height);
+    if (dunes) {
+      const { size, from } = dunes.material.uniforms;
+      size.value.set(width * renderer.getPixelRatio(), height * renderer.getPixelRatio());
+      from.value = wide ? (options.clear ?? 0) : 0;
+      dunes.position.set(0, -h * 0.86, far - 8.4);
+      dunes.scale.x = Math.max(1, camera.aspect * 0.62);
     }
-    if (lines) lines.material.uniforms.aspect.value = camera.aspect;
     wake();
   }
   resize(options.width, options.height);
-  theme(uvNow);
+  theme(nightNow);
+  if (still) time = 4;
   arrange();
   // Compiling in the background keeps the page responsive while it loads.
   const ready = renderer.compileAsync(scene, camera).then(() => {
@@ -513,7 +442,7 @@ export function mount(
     draw(performance.now());
   });
 
-  let current = options.card;
+  let current = JSON.stringify(faces);
   return {
     ready,
     resize,
@@ -528,35 +457,43 @@ export function mount(
       progress = clamp(value);
       wake();
     },
-    setUv(on) {
-      uv = on ? 1 : 0;
+    setNight(on) {
+      night = on ? 1 : 0;
       wake();
     },
-    setCard(next) {
-      if (current && current.brand === next.brand && current.number === next.number && current.color === next.color) return;
-      current = next;
-      flip += Math.PI * 2;
-      const old = face.map;
-      face.map = front(next);
-      face.needsUpdate = true;
-      old?.dispose();
+    setCards(next) {
+      const text = JSON.stringify(next);
+      if (text === current || !next.length) return;
+      current = text;
+      printCard(next[0]);
+      wake();
+    },
+    setPick(index) {
+      pick = index;
+      wake();
+    },
+    setValues(values) {
+      setValues(values);
+      wake();
+    },
+    setObject(name) {
+      show(name);
       wake();
     },
     dispose() {
       alive = false;
       cancelAnimationFrame(frame);
+      const used = new Set<Material>(Object.values(paint));
       scene.traverse((item) => {
-        if (item instanceof Mesh || item instanceof LineSegments) {
-          item.geometry.dispose();
-          for (const m of [item.material].flat()) {
-            m.map?.dispose();
-            m.dispose();
-          }
-        }
+        if (!(item instanceof Mesh)) return;
+        item.geometry.dispose();
+        for (const m of [item.material].flat()) used.add(m);
       });
-      environment.dispose();
-      room.dispose();
-      generator.dispose();
+      for (const m of used) {
+        for (const value of Object.values(m)) if ((value as Texture | null)?.isTexture) (value as Texture).dispose();
+        m.dispose();
+      }
+      lights.dispose();
       renderer.dispose();
       // Browsers allow only a few live contexts, so give this one back at once.
       renderer.forceContextLoss();

@@ -202,17 +202,18 @@ def find_user(db, column, value):
 # --- Sessions
 
 
-def start_session(db, req, response, user, mid):
+def start_session(db, req, response, user, mid, strong=False):
     token = secrets.token_urlsafe(32)
     db.execute(
-        """INSERT INTO sessions(token,merchant,user_id,expires,sudo_until,ip,agent)
-        VALUES(%s,%s,%s,now()+interval '8 hours',now()+interval '10 minutes',%s,%s)""",
+        """INSERT INTO sessions(token,merchant,user_id,expires,sudo_until,ip,agent,strong)
+        VALUES(%s,%s,%s,now()+interval '8 hours',now()+interval '10 minutes',%s,%s,%s)""",
         (
             digest(token),
             mid,
             user["id"],
             str(req.state.ip),
             req.headers.get("user-agent", "")[:200],
+            strong,
         ),
     )
     response.set_cookie(
@@ -227,7 +228,7 @@ def start_session(db, req, response, user, mid):
 
 
 @api.post("/merchants/signup")
-def signup(body: Signup, req: Request, response: Response):
+def signup(body: Signup, req: Request, response: Response, background: BackgroundTasks):
     email = body.email.lower()
     hashed = usable_password(body.password, email.split("@")[0])
     with pool.connection() as db:
@@ -246,7 +247,21 @@ def signup(body: Signup, req: Request, response: Response):
             (shop["id"], user["id"]),
         )
         start_session(db, req, response, user, shop["id"])
+        if env("SMTP_URL"):
+            ask_to_confirm(db, user, background)
         return ok(dict(shop, role="owner"))
+
+
+def enter(db, req, response, user, strong=False):
+    """Open the workspace a person most likely wants, once they have proved who they are."""
+    shop = db.execute(
+        """SELECT m.id,m.email,m.business_name,b.role FROM members b JOIN merchants m ON m.id=b.merchant
+        WHERE b.user_id=%s AND NOT m.suspended ORDER BY b.role='owner' DESC,b.created_at LIMIT 1""",
+        (user["id"],),
+    ).fetchone()
+    require(shop, "This account has no active workspace.", 403)
+    start_session(db, req, response, user, shop["id"], strong)
+    return ok(shop)
 
 
 @api.post("/merchants/login")
@@ -264,14 +279,7 @@ def login(body: Login, req: Request, response: Response):
     verify_password(user and user["password_hash"], body.password)
     with pool.connection() as db:
         second_factor(db, user, body.otp)
-        shop = db.execute(
-            """SELECT m.id,m.email,m.business_name,b.role FROM members b JOIN merchants m ON m.id=b.merchant
-            WHERE b.user_id=%s AND NOT m.suspended ORDER BY b.role='owner' DESC,b.created_at LIMIT 1""",
-            (user["id"],),
-        ).fetchone()
-        require(shop, "This account has no active workspace.", 403)
-        start_session(db, req, response, user, shop["id"])
-        return ok(shop)
+        return enter(db, req, response, user)
 
 
 @api.post("/merchants/logout")
@@ -296,9 +304,9 @@ def stripe_enabled(mid):
 @api.get("/merchants/me")
 def profile(request: Request):
     with pool.connection() as db:
-        who = actor(db, request, "payments:read")
+        who = actor(db, request, "payments:read", allow_locked=True)
         shop = db.execute(
-            "SELECT id,email,business_name,support_email,brand_color,auto_capture FROM merchants WHERE id=%s",
+            "SELECT id,email,business_name,support_email,brand_color,auto_capture,require_two_step FROM merchants WHERE id=%s",
             (who.mid,),
         ).fetchone()
         result = dict(
@@ -314,6 +322,8 @@ def profile(request: Request):
                 user_name=user["name"],
                 user_email=user["email"],
                 two_factor=user["totp_enabled"],
+                must_secure=who.locked,
+                email_confirmed=bool(user["email_confirmed_at"]) or not env("SMTP_URL"),
                 platform_admin=user["platform_admin"],
                 workspaces=db.execute(
                     """SELECT m.id,m.business_name,b.role FROM members b JOIN merchants m ON m.id=b.merchant
@@ -498,7 +508,7 @@ def switch(request: Request, body: Workspace):
         return ok(True)
 
 
-# --- Password reset by email
+# --- Email: confirming an address and resetting a password
 
 
 def send_mail(to, subject, text):
@@ -521,6 +531,51 @@ def mail_later(*args):
         send_mail(*args)
     except (OSError, smtplib.SMTPException):
         log.exception("Could not send an email")
+
+
+def ask_to_confirm(db, user, background):
+    token = secrets.token_urlsafe(32)
+    db.execute("DELETE FROM email_confirmations WHERE user_id=%s", (user["id"],))
+    db.execute(
+        "INSERT INTO email_confirmations VALUES(%s,%s,now()+interval '2 days')",
+        (digest(token), user["id"]),
+    )
+    background.add_task(
+        mail_later,
+        user["email"],
+        "Confirm your email for NexusPay",
+        f"Open this link to confirm that this address is yours:\n\n{origin}/confirm#{token}\n\nIf you did not create an account, you can ignore this email.",
+    )
+
+
+@api.post("/account/confirm-email")
+def resend_confirmation(request: Request, background: BackgroundTasks):
+    with pool.connection() as db:
+        who = actor(db, request)
+        require(env("SMTP_URL"), "Email is not set up on this server.", 503)
+        require(
+            limit("confirm:mail:" + str(who.user), 3, 3600), "Too many attempts", 429
+        )
+        user = find_user(db, "id", who.user)
+        require(
+            not user["email_confirmed_at"], "This address is already confirmed.", 409
+        )
+        ask_to_confirm(db, user, background)
+        return ok(True)
+
+
+@api.post("/public/email/confirm")
+def confirm_email(body: Token):
+    with pool.connection() as db:
+        row = db.execute(
+            "DELETE FROM email_confirmations WHERE token=%s AND expires>now() RETURNING user_id",
+            (digest(body.token),),
+        ).fetchone()
+        require(row, "This link has expired. Ask for a new one.", 410)
+        db.execute(
+            "UPDATE users SET email_confirmed_at=now() WHERE id=%s", (row["user_id"],)
+        )
+        return ok(True)
 
 
 @api.post("/account/forgot")
@@ -562,6 +617,11 @@ def reset(body: Reset):
         require(row, "This link has expired. Ask for a new one.", 410)
         hashed = usable_password(body.password, row["email"].split("@")[0])
         replace_password(db, row["id"], hashed)
+        # The link was sent to this address, so opening it proves who owns it.
+        db.execute(
+            "UPDATE users SET email_confirmed_at=coalesce(email_confirmed_at,now()) WHERE id=%s",
+            (row["id"],),
+        )
         return ok(True)
 
 
@@ -589,10 +649,42 @@ def team(request: Request):
         )
 
 
+class Rule(Body):
+    required: bool
+
+
+@api.post("/team/two-step")
+def require_two_step(request: Request, body: Rule):
+    with pool.connection() as db:
+        who = actor(db, request, "team:write", sudo=True)
+        # Nobody can lock themselves out by turning this on before they are ready.
+        protected = db.execute(
+            "SELECT s.strong OR u.totp_enabled AS yes FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id=%s",
+            (who.session,),
+        ).fetchone()["yes"]
+        require(
+            protected or not body.required,
+            "Protect your own sign-in first, with a passkey or an authenticator app.",
+            409,
+        )
+        db.execute(
+            "UPDATE merchants SET require_two_step=%s WHERE id=%s",
+            (body.required, who.mid),
+        )
+        audit(db, who, "team.two_step", required=body.required)
+        return ok(body.required)
+
+
 @api.post("/team/invites")
 def invite(request: Request, body: Invite):
     with pool.connection() as db:
         who = actor(db, request, "team:write", sudo=True)
+        require(
+            not env("SMTP_URL") or find_user(db, "id", who.user)["email_confirmed_at"],
+            "Confirm your own email address before you invite someone.",
+            403,
+            "email_unconfirmed",
+        )
         email = body.email.lower()
         require(limit("invite:" + str(who.mid), 30, 3600), "Too many invitations", 429)
         member = db.execute(

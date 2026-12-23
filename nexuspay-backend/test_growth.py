@@ -1,0 +1,345 @@
+"""Passkeys, team-wide two-step sign-in, confirmed email, discounts, tax, open amounts, search and request log."""
+
+import hashlib
+import json
+import secrets
+from base64 import urlsafe_b64encode
+from concurrent.futures import ThreadPoolExecutor
+from uuid import uuid4
+
+import access
+import cbor2
+import core
+from conftest import browser, data, refused, send
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.hashes import SHA256
+
+
+def b64(raw):
+    return urlsafe_b64encode(raw).decode().rstrip("=")
+
+
+class Authenticator:
+    """The part of a phone or security key that holds one passkey."""
+
+    def __init__(self, origin=core.origin):
+        self.key, self.id = (
+            ec.generate_private_key(ec.SECP256R1()),
+            secrets.token_bytes(16),
+        )
+        self.origin, self.count = origin, 0
+
+    def answer(self, asked, kind, verified=True):
+        self.count += 1
+        client = json.dumps(
+            {
+                "type": "webauthn." + kind,
+                "challenge": asked["options"]["challenge"],
+                "origin": self.origin,
+            }
+        ).encode()
+        flags = 1 | (4 if verified else 0) | (64 if kind == "create" else 0)
+        seen = (
+            hashlib.sha256(b"localhost").digest()
+            + bytes([flags])
+            + self.count.to_bytes(4)
+        )
+        if kind == "create":
+            at = self.key.public_key().public_numbers()
+            public = {1: 2, 3: -7, -1: 1, -2: at.x.to_bytes(32), -3: at.y.to_bytes(32)}
+            seen += bytes(16) + len(self.id).to_bytes(2) + self.id + cbor2.dumps(public)
+            made = {
+                "attestationObject": b64(
+                    cbor2.dumps({"fmt": "none", "attStmt": {}, "authData": seen})
+                )
+            }
+        else:
+            signed = self.key.sign(
+                seen + hashlib.sha256(client).digest(), ec.ECDSA(SHA256())
+            )
+            made = {"authenticatorData": b64(seen), "signature": b64(signed)}
+        return {
+            "challenge": asked["challenge"],
+            "credential": {
+                "id": b64(self.id),
+                "rawId": b64(self.id),
+                "type": "public-key",
+                "clientExtensionResults": {},
+                "response": {"clientDataJSON": b64(client), **made},
+            },
+        }
+
+
+def add_passkey(c):
+    device = Authenticator()
+    body = device.answer(data(send(c, "account/passkeys/options")), "create")
+    data(send(c, "account/passkeys", body | {"name": "Phone"}))
+    return device
+
+
+def ask():
+    return data(send(browser(), "public/passkeys/options"))
+
+
+def test_passkey_sign_in(owner):
+    device = add_passkey(owner)
+    body = device.answer(ask(), "get")
+    c = browser()
+    assert data(send(c, "public/passkeys/login", body))["id"] == owner.me["id"]
+    assert data(c.get("/api/v1/merchants/me"))["user_email"] == owner.login["email"]
+    # The same answer never works twice.
+    refused(send(browser(), "public/passkeys/login", body), 410)
+
+    listed = data(owner.get("/api/v1/account/passkeys"))
+    assert [p["name"] for p in listed] == ["Phone"] and listed[0]["last_used"]
+    data(send(owner, f"account/passkeys/{listed[0]['id']}/remove"))
+    refused(send(browser(), "public/passkeys/login", device.answer(ask(), "get")), 401)
+
+
+def test_passkey_forgeries(owner):
+    device = add_passkey(owner)
+    # Signed on a look-alike site, without checking the person, and by another device's key.
+    device.origin = "https://nexuspay.example"
+    refused(send(browser(), "public/passkeys/login", device.answer(ask(), "get")), 401)
+    device.origin = core.origin
+    refused(
+        send(browser(), "public/passkeys/login", device.answer(ask(), "get", False)),
+        401,
+    )
+    thief = Authenticator()
+    thief.id = device.id
+    refused(send(browser(), "public/passkeys/login", thief.answer(ask(), "get")), 401)
+    # A challenge made for sign-in cannot register a passkey.
+    body = Authenticator().answer(ask(), "create") | {"name": "Mine"}
+    refused(send(owner, "account/passkeys", body), 410)
+    refused(
+        send(browser(), "public/passkeys/login", {"challenge": "x", "credential": {}}),
+        401,
+    )
+
+
+def test_team_requires_two_steps(owner, join):
+    viewer = join("viewer")
+    # An owner without a second step would lock themselves out.
+    refused(send(owner, "team/two-step", {"required": True}), 409)
+    add_passkey(owner)
+    data(send(owner, "team/two-step", {"required": True}))
+    assert owner.get("/api/v1/payments").status_code == 200
+
+    refused(viewer.get("/api/v1/payments"), 403, "two_step_required")
+    assert data(viewer.get("/api/v1/merchants/me"))["must_secure"]
+    assert viewer.get("/api/v1/account/sessions").status_code == 200
+    device = add_passkey(viewer)
+    assert viewer.get("/api/v1/payments").status_code == 200
+
+    # The password alone still signs in, but opens nothing.
+    c = browser()
+    data(send(c, "merchants/login", viewer.login))
+    refused(c.get("/api/v1/payments"), 403, "two_step_required")
+    data(send(c, "public/passkeys/login", device.answer(ask(), "get")))
+    assert c.get("/api/v1/payments").status_code == 200
+
+    pid = data(viewer.get("/api/v1/account/passkeys"))[0]["id"]
+    data(send(viewer, f"account/passkeys/{pid}/remove"))
+    refused(c.get("/api/v1/payments"), 403, "two_step_required")
+    refused(send(viewer, "team/two-step", {"required": False}), 403)
+
+
+def test_email_confirmation(client, monkeypatch):
+    sent = []
+    monkeypatch.setenv("SMTP_URL", "smtp://mail.example")
+    monkeypatch.setattr(
+        access, "send_mail", lambda to, subject, text: sent.append((to, text))
+    )
+    c, email = browser(), uuid4().hex + "@example.org"
+    data(
+        send(
+            c,
+            "merchants/signup",
+            {"email": email, "password": uuid4().hex, "business_name": "Shop"},
+        )
+    )
+    assert not data(c.get("/api/v1/merchants/me"))["email_confirmed"]
+    someone = {"email": uuid4().hex + "@example.org", "role": "viewer"}
+    refused(send(c, "team/invites", someone), 403, "email_unconfirmed")
+
+    data(send(c, "account/confirm-email"))
+    assert [to for to, _ in sent] == [email, email]
+    first, second = (text.split("#")[1].split()[0] for _, text in sent)
+    # Asking again replaces the earlier link.
+    refused(send(browser(), "public/email/confirm", {"token": first}), 410)
+    data(send(browser(), "public/email/confirm", {"token": second}))
+    refused(send(browser(), "public/email/confirm", {"token": second}), 410)
+    assert data(c.get("/api/v1/merchants/me"))["email_confirmed"]
+    data(send(c, "team/invites", someone))
+
+
+def make_link(c, path="payment-links", **more):
+    body = {"title": "Stole", "amount": 100000, "currency": "INR"} | more
+    return data(send(c, path, body))
+
+
+def pay(link, instrument="card_visa", **more):
+    body = {"instrument": instrument, "email": "a@example.org"} | more
+    return send(browser(), f"public/checkout/{link['slug']}/pay", body)
+
+
+def quote(link, **body):
+    return send(browser(), f"public/checkout/{link['slug']}/quote", body)
+
+
+def test_discount_codes(owner):
+    coupon = data(
+        send(
+            owner,
+            "coupons",
+            {"code": "festive-10", "percent": 10, "max_uses": 1, "min_amount": 5000},
+        )
+    )
+    refused(send(owner, "coupons", {"code": "FESTIVE-10", "percent": 5}), 409)
+    link = make_link(owner, allow_codes=True, reusable=True, tax_rate=1800)
+    # 1000.00 less 10%, plus 18% tax on what is left.
+    owed = {"subtotal": 100000, "discount": 10000, "tax": 16200, "total": 106200}
+    assert data(quote(link, code="festive-10")) == owed
+    assert data(quote(link))["total"] == link["amount"] == 118000
+
+    uses = lambda: data(owner.get("/api/v1/coupons"))[0]["uses"]
+    # A payment that fails gives its use back.
+    assert data(pay(link, "card_declined", code="FESTIVE-10"))["status"] == "FAILED"
+    assert uses() == 0
+    with ThreadPoolExecutor(4) as workers:
+        results = list(
+            workers.map(lambda _: pay(link, code="FESTIVE-10").status_code, range(4))
+        )
+    assert sorted(results) == [200, 409, 409, 409] and uses() == 1
+    paid = next(
+        p
+        for p in data(owner.get("/api/v1/payments"))["items"]
+        if p["status"] == "CAPTURED"
+    )
+    assert (paid["amount"], paid["discount"], paid["tax"]) == (106200, 10000, 16200)
+
+    data(send(owner, "coupons", {"code": "FLAT", "amount": 200000, "currency": "INR"}))
+    # A discount larger than the price leaves the smallest payment possible.
+    assert data(quote(link, code="flat"))["discount"] == 99900
+    data(send(owner, f"coupons/{data(owner.get('/api/v1/coupons'))[0]['id']}/pause"))
+    refused(quote(link, code="flat"), 409, "code_invalid")
+    refused(quote(make_link(owner), code="flat"), 409, "code_invalid")
+    refused(send(browser(), f"coupons/{coupon['id']}/pause"), 401)
+    for bad in (
+        {"code": "X1Y"},
+        {"code": "X1Y", "percent": 5, "amount": 5},
+        {"code": "X1Y", "amount": 5},
+        {"code": "a b", "percent": 5},
+    ):
+        refused(send(owner, "coupons", bad), 422)
+
+
+def test_codes_stay_inside_their_workspace(owner, client):
+    other = browser()
+    data(
+        send(
+            other,
+            "merchants/signup",
+            {
+                "email": uuid4().hex + "@example.org",
+                "password": uuid4().hex,
+                "business_name": "B",
+            },
+        )
+    )
+    coupon = data(send(other, "coupons", {"code": "SECRET", "percent": 50}))
+    refused(
+        quote(make_link(owner, allow_codes=True), code="SECRET"), 409, "code_invalid"
+    )
+    refused(send(owner, f"coupons/{coupon['id']}/pause"), 404)
+
+
+def test_released_payment_returns_its_code(owner):
+    settings = {
+        "business_name": "Shop",
+        "brand_color": "#123456",
+        "auto_capture": False,
+    }
+    data(send(owner, "merchants/settings", settings))
+    data(send(owner, "coupons", {"code": "ONCE", "percent": 10, "max_uses": 1}))
+    link = make_link(owner, allow_codes=True)
+    p = data(pay(link, code="ONCE"))
+    assert p["status"] == "AUTHORIZED"
+    data(send(owner, f"payments/{p['id']}/void"))
+    assert data(owner.get("/api/v1/coupons"))[0]["uses"] == 0
+
+
+def test_open_amounts_and_tax(owner):
+    gift = make_link(owner, open_amount=True, min_amount=5000, reusable=True)
+    assert data(pay(gift, amount=7500))["amount"] == 7500
+    assert data(pay(gift))["amount"] == 100000
+    refused(pay(gift, amount=4999), 422, "too_small")
+    # The payer cannot choose the price of an ordinary link.
+    refused(pay(make_link(owner), amount=100), 422)
+    for bad in (
+        {"open_amount": True, "tax_rate": 1800},
+        {"open_amount": True, "allow_codes": True},
+        {"min_amount": 500},
+        {"open_amount": True, "min_amount": 100001},
+        {"tax_rate": 5001},
+        {"amount": 99999999, "tax_rate": 100},
+    ):
+        refused(
+            send(owner, "payment-links", {"title": "A", "amount": 100000} | bad), 422
+        )
+
+    items = [{"name": "Saree", "quantity": 3, "unit_amount": 33333}]
+    bill = data(
+        send(
+            owner,
+            "invoices",
+            {"title": "Order", "currency": "INR", "items": items, "tax_rate": 500},
+        )
+    )
+    # 5% of 999.99 rounds to 50.00.
+    assert (bill["subtotal"], bill["tax"], bill["amount"]) == (99999, 5000, 104999)
+    assert data(pay(bill))["amount"] == 104999
+
+
+def test_search(owner, join, client):
+    link = make_link(owner, title="Indigo 100% saree", reference="ORD-77")
+    paid = data(pay(link, email="Meera@example.org", name="Meera"))
+    find = lambda q, c=owner: data(c.get("/api/v1/search", params={"q": q}))
+    assert {r["kind"] for r in find("meera")} == {"payment", "customer"}
+    assert find("ord-77")[0]["id"] == link["id"]
+    assert [r["id"] for r in find(paid["id"][:9])] == [paid["id"]]
+    # Pattern characters are ordinary text.
+    assert {r["kind"] for r in find("100%")} == {"payment", "link"}
+    assert find("%%") == find("______") == []
+    assert find("meera", join("viewer"))
+    stranger = browser()
+    data(
+        send(
+            stranger,
+            "merchants/signup",
+            {
+                "email": uuid4().hex + "@example.org",
+                "password": uuid4().hex,
+                "business_name": "B",
+            },
+        )
+    )
+    assert find("meera", stranger) == []
+
+
+def test_request_log(owner, join):
+    key = data(send(owner, "api-keys", {"name": "Server", "scopes": ["payments:read"]}))
+    server = browser()
+    headers = {"Authorization": "Bearer " + key["secret"]}
+    server.get("/api/v1/payments?q=private", headers=headers)
+    server.get("/api/v1/team", headers=headers)
+    owner.get("/api/v1/payments")
+    rows = data(owner.get("/api/v1/api-requests"))["items"]
+    # Newest first, without the question asked, and only for keys.
+    assert [(r["path"], r["status"], r["key_name"]) for r in rows] == [
+        ("/api/v1/team", 403, "Server"),
+        ("/api/v1/payments", 200, "Server"),
+    ]
+    assert len(data(owner.get("/api/v1/api-requests?failed=true"))["items"]) == 1
+    refused(join("viewer").get("/api/v1/api-requests"), 403)

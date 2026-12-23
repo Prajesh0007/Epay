@@ -1,14 +1,19 @@
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
-import { api, day, money, useLoad, type Instrument } from "../lib/api";
+import { api, day, minor, money, useLoad, type Instrument } from "../lib/api";
 import Stage from "../three/Stage";
-import { Button, Field, Form, LampSwitch, Load, Notice, Serial, text } from "../ui/kit";
+import { Button, Field, Form, LookSwitch, Load, Notice, Serial, text } from "../ui/kit";
 
 type Bill = {
   kind: "link" | "invoice";
   title: string;
   description: string;
   amount: number;
+  subtotal: number;
+  tax_rate: number;
+  open_amount: boolean;
+  min_amount: number | null;
+  allow_codes: boolean;
   currency: string;
   items: { name: string; quantity: number; unit_amount: number }[];
   reference: string | null;
@@ -20,6 +25,7 @@ type Bill = {
   instruments: Record<string, Instrument>;
   test_code: string;
 };
+type Owed = { subtotal: number; discount: number; tax: number; total: number };
 type Receipt = {
   id: string;
   status: string;
@@ -68,14 +74,29 @@ function Pay({ slug, bill }: { slug: string; bill: Bill }) {
   const [picked, setPicked] = useState("card_visa");
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const path = `public/checkout/${slug}/`;
-  const total = money(bill.amount, bill.currency);
+  const full: Owed = { subtotal: bill.subtotal, discount: 0, tax: bill.amount - bill.subtotal, total: bill.amount };
+  const [owed, setOwed] = useState(full);
+  const [code, setCode] = useState("");
+  const [chosen, setChosen] = useState((bill.amount / 100).toFixed(2));
+  let typed = 0;
+  try {
+    typed = minor(chosen);
+  } catch {
+    // The amount is still being typed.
+  }
+  const settled = receipt && receipt.status !== "FAILED";
+  const due = settled ? receipt.amount : bill.open_amount ? typed : owed.total;
+  const total = money(due, bill.currency);
+  const least = bill.min_amount ?? 100;
   const way = bill.instruments[picked];
   const face = useMemo(
-    () => ({
-      brand: way.brand ?? "NexusPay",
-      number: way.last4 ? `•••• •••• •••• ${way.last4}` : (way.vpa ?? "Simulated"),
-      color: bill.brand_color,
-    }),
+    () => [
+      {
+        brand: way.brand ?? "NexusPay",
+        number: way.last4 ? `•••• •••• •••• ${way.last4}` : (way.vpa ?? "Simulated"),
+        color: bill.brand_color,
+      },
+    ],
     [way, bill.brand_color],
   );
   useEffect(() => {
@@ -86,18 +107,19 @@ function Pay({ slug, bill }: { slug: string; bill: Bill }) {
 
   return (
     <main className="checkout">
-      <div className="bill">
+      <div className="bill panel">
+        <Stage mode="card" cards={face} progress={paid ? 1 : 0} silk />
         <div className="row apart">
           <strong>{bill.business_name}</strong>
-          <LampSwitch />
+          <LookSwitch />
         </div>
         <Serial value={total} />
         <div className="stack">
           <h1>{bill.title}</h1>
           {bill.description && <p>{bill.description}</p>}
         </div>
-        <Stage mode="card" card={face} />
-        <dl className="lines">
+        <div className="gap" />
+        <dl className="lines glass">
           {bill.items.map((item, i) => (
             <div key={i}>
               <dt>
@@ -106,6 +128,26 @@ function Pay({ slug, bill }: { slug: string; bill: Bill }) {
               <dd>{money(item.quantity * item.unit_amount, bill.currency)}</dd>
             </div>
           ))}
+          {(owed.discount > 0 || owed.tax > 0) && (
+            <div>
+              <dt>Price</dt>
+              <dd>{money(owed.subtotal, bill.currency)}</dd>
+            </div>
+          )}
+          {owed.discount > 0 && (
+            <div>
+              <dt>Discount {code}</dt>
+              <dd>−{money(owed.discount, bill.currency)}</dd>
+            </div>
+          )}
+          {owed.tax > 0 && (
+            <div>
+              <dt>
+                {bill.currency === "INR" ? "GST" : "Tax"} {bill.tax_rate / 100}%
+              </dt>
+              <dd>{money(owed.tax, bill.currency)}</dd>
+            </div>
+          )}
           {bill.reference && (
             <div>
               <dt>Reference</dt>
@@ -128,7 +170,7 @@ function Pay({ slug, bill }: { slug: string; bill: Bill }) {
           )}
         </dl>
       </div>
-      <div>
+      <div className="pay">
         <Notice tone="warn">Test mode. Nothing is charged, and real card details are never asked for.</Notice>
         {paid ? (
           <>
@@ -193,17 +235,64 @@ function Pay({ slug, bill }: { slug: string; bill: Bill }) {
           <>
             <h2>Choose how to pay</h2>
             {failed && <Notice tone="bad">{receipt.message}</Notice>}
+            {bill.allow_codes &&
+              (code ? (
+                <Notice tone="good">
+                  {code} takes off {money(owed.discount, bill.currency)}.{" "}
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => {
+                      setCode("");
+                      setOwed(full);
+                    }}
+                  >
+                    Remove it
+                  </button>
+                </Notice>
+              ) : (
+                <details>
+                  <summary>I have a discount code</summary>
+                  <Form
+                    submit="Apply"
+                    tone="plain"
+                    onSubmit={async (data) => {
+                      const next = text(data, "code").toUpperCase();
+                      setOwed(await api<Owed>(path + "quote", { code: next }));
+                      setCode(next);
+                    }}
+                  >
+                    <Field label="Discount code" name="code" maxLength={24} autoComplete="off" required />
+                  </Form>
+                </details>
+              ))}
             <Form
               submit={`Pay ${total}`}
               onSubmit={async (data, key) => {
                 const next = await api<Receipt>(
                   path + "pay",
-                  { instrument: picked, email: text(data, "email"), name: text(data, "name") },
+                  {
+                    instrument: picked,
+                    email: text(data, "email"),
+                    name: text(data, "name"),
+                    code: code || null,
+                    amount: bill.open_amount ? minor(chosen) : null,
+                  },
                   key,
                 );
                 setReceipt(next);
               }}
             >
+              {bill.open_amount && (
+                <Field
+                  label="Amount you want to pay"
+                  value={chosen}
+                  onChange={(e) => setChosen(e.target.value)}
+                  inputMode="decimal"
+                  required
+                  hint={`${money(least, bill.currency)} or more.`}
+                />
+              )}
               <div className="pair">
                 <Field label="Email for the receipt" type="email" name="email" autoComplete="email" required />
                 <Field label="Name" name="name" autoComplete="name" maxLength={80} />

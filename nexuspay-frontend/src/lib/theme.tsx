@@ -1,32 +1,30 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
-const Theme = createContext({ uv: false, toggle: () => {} });
+const Theme = createContext({ night: false, toggle: () => {} });
 export const useTheme = () => useContext(Theme);
 
 function saved() {
   try {
-    return localStorage.getItem("nexus-lamp");
+    return localStorage.getItem("nexus-look");
   } catch {
     return null;
   }
 }
 
-/** Two looks: printed paper by day, and the same page under a UV lamp. */
+/** Two looks: light glass, which everyone starts with, and the same glass at night. */
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [uv, setUv] = useState(() => {
-    const choice = saved();
-    return choice ? choice === "on" : (window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false);
-  });
+  const [night, setNight] = useState(() => saved() === "night");
   useEffect(() => {
-    document.documentElement.dataset.theme = uv ? "uv" : "paper";
-  }, [uv]);
+    document.documentElement.dataset.theme = night ? "night" : "day";
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", night ? "#0f1030" : "#eef0fd");
+  }, [night]);
   function toggle() {
-    setUv(!uv);
+    setNight(!night);
     try {
-      localStorage.setItem("nexus-lamp", uv ? "off" : "on");
+      localStorage.setItem("nexus-look", night ? "day" : "night");
     } catch {
       // Private windows can refuse storage. The choice then lasts for this visit.
     }
   }
-  return <Theme.Provider value={{ uv, toggle }}>{children}</Theme.Provider>;
+  return <Theme.Provider value={{ night, toggle }}>{children}</Theme.Provider>;
 }

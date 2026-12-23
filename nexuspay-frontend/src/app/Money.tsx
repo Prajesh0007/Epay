@@ -29,7 +29,7 @@ export function Balances() {
   const ready = balance.data?.some((b) => b.available > 0);
   return (
     <>
-      <Head title="Balance" mode="coins">
+      <Head title="Balance" object="coins">
         <p className="soft">Money clears 48 hours after you capture it. These are simulated funds.</p>
         {can("settlements:write") && (
           <div>
@@ -134,7 +134,7 @@ export function Disputes() {
   };
   return (
     <>
-      <Head title="Disputes" symbol="⚖">
+      <Head title="Disputes" object="receipt">
         <p className="soft">
           When a cardholder questions a payment, the money is held until the bank decides. Pay with the “disputed” test
           card to see one.
@@ -237,7 +237,7 @@ export function Risk() {
   const locked = !can("risk:write");
   return (
     <>
-      <Head title="Risk" symbol="!">
+      <Head title="Risk" object="shield">
         <p className="soft">
           Every payment gets a score from 0 to 100. Payments in the review range are held instead of captured.
         </p>

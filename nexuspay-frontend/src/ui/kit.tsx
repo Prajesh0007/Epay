@@ -18,9 +18,9 @@ import {
   CircleX,
   Clock,
   Copy,
-  Flashlight,
-  FlashlightOff,
   LoaderCircle,
+  Moon,
+  Sun,
   Undo2,
   X,
 } from "lucide-react";
@@ -35,12 +35,12 @@ export function Mark() {
   );
 }
 
-export function LampSwitch() {
-  const { uv, toggle } = useTheme();
+export function LookSwitch() {
+  const { night, toggle } = useTheme();
   return (
-    <button type="button" className="lamp" aria-pressed={uv} onClick={toggle}>
-      {uv ? <FlashlightOff size={18} /> : <Flashlight size={18} />}
-      <span>{uv ? "Turn off UV lamp" : "View under UV lamp"}</span>
+    <button type="button" className="look glass" onClick={toggle}>
+      {night ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
+      <span>{night ? "Light look" : "Night look"}</span>
     </button>
   );
 }
@@ -70,18 +70,16 @@ export function Seal({ id, size = 40 }: { id: string; size?: number }) {
   );
 }
 
-/** Digits that grow from left to right, like the serial number on a rupee note. */
+/** An amount of money, set large and light. The currency sign and the last two digits step back. */
 export function Serial({ value }: { value: string }) {
-  const digits = [...value];
+  const [, sign, whole, rest] = /^(\D*)(.*?)(\.\d+)?$/.exec(value) ?? [];
   return (
     <span className="serial">
       <span className="hidden-text">{value}</span>
       <span aria-hidden="true">
-        {digits.map((c, i) => (
-          <span key={i} style={{ fontSize: `${0.7 + (0.3 * i) / Math.max(1, digits.length - 1)}em` }}>
-            {c}
-          </span>
-        ))}
+        <i>{sign}</i>
+        {whole}
+        <i>{rest}</i>
       </span>
     </span>
   );
@@ -211,11 +209,13 @@ export function Form({
   submit,
   children,
   footer,
+  tone = "primary",
 }: {
   onSubmit: (data: FormData, key: string) => Promise<unknown>;
   submit: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
+  tone?: ButtonProps["tone"];
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -240,7 +240,7 @@ export function Form({
       {error && <Notice tone="bad">{error}</Notice>}
       <div className="row end">
         {footer}
-        <Button type="submit" tone="primary" busy={busy}>
+        <Button type="submit" tone={tone} busy={busy}>
           {submit}
         </Button>
       </div>
@@ -390,6 +390,7 @@ const STATES: Record<string, [text: string, tone: string]> = {
   PAID: ["Paid", "good"],
   HELD: ["On hold", "wait"],
   EXPIRED: ["Expired", "none"],
+  USED_UP: ["Used up", "none"],
   CANCELED: ["Canceled", "none"],
   PAUSED: ["Paused", "warn"],
   DELIVERED: ["Delivered", "good"],

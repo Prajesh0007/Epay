@@ -38,6 +38,10 @@ const gateway = new NexusPay({
   baseUrl: "http://127.0.0.1:4100",
 });
 
+// Tax is added on top of the price.
+const taxed = await gateway.paymentLinks.create({ title: "Stole", amount: 10000, currency: "INR", tax_rate: 1800 });
+assert.deepEqual([taxed.subtotal, taxed.tax, taxed.amount], [10000, 1800, 11800]);
+
 // Authorize, capture and refund.
 const price = { amount: 500, currency: "EUR" };
 const start = async (extra = {}) => {

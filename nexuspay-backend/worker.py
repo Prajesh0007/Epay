@@ -65,6 +65,9 @@ def cleanup():
     with pool.connection() as db:
         db.execute("DELETE FROM sessions WHERE expires<=now()")
         db.execute("DELETE FROM password_resets WHERE expires<=now()")
+        db.execute("DELETE FROM email_confirmations WHERE expires<=now()")
+        db.execute("DELETE FROM challenges WHERE expires<=now()")
+        db.execute("DELETE FROM api_requests WHERE created_at<now()-interval '7 days'")
         db.execute("DELETE FROM counters WHERE resets<=now()")
         db.execute("DELETE FROM requests WHERE created_at<now()-interval '30 days'")
 

@@ -44,7 +44,7 @@ afterEach(() => {
 describe("public pages", () => {
   it("shows the landing page without WebGL or animation support", () => {
     open("/");
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Payments you can hold up to the light");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Payments in motion");
     expect(screen.getByText("Start building")).toHaveAttribute("href", "/register");
     expect(screen.getByText("Explore API")).toHaveAttribute("href", "#developers");
   });
@@ -94,6 +94,11 @@ const BILL = {
   title: "Handwoven stole",
   description: "",
   amount: 250000,
+  subtotal: 250000,
+  tax_rate: 0,
+  open_amount: false,
+  min_amount: null,
+  allow_codes: false,
   currency: "INR",
   items: [],
   reference: null,
@@ -140,6 +145,36 @@ describe("checkout", () => {
     expect(tries[0].key).not.toBe(tries[1].key);
   });
 
+  it("shows the price after a discount code and sends the code with the payment", async () => {
+    const paid = { id: "p1", status: "CAPTURED", amount: 265500, currency: "INR", return_url: null };
+    serve({
+      "public/checkout/abc": [{ ...BILL, amount: 295000, tax_rate: 1800, allow_codes: true }],
+      "public/checkout/abc/quote": [{ subtotal: 250000, discount: 25000, tax: 40500, total: 265500 }],
+      "public/checkout/abc/pay": [paid],
+    });
+    open("/pay/abc");
+    expect(await screen.findByRole("button", { name: "Pay ₹2,950.00" })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Discount code"), { target: { value: "festive-10" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    const pay = await screen.findByRole("button", { name: "Pay ₹2,655.00" });
+    expect(screen.getByText("GST 18%")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Email for the receipt"), { target: { value: "b@example.org" } });
+    fireEvent.click(pay);
+    await screen.findByRole("heading", { name: "Payment received" });
+    expect(calls.find((c) => c.path.endsWith("/pay"))?.body).toMatchObject({ code: "FESTIVE-10", amount: null });
+  });
+
+  it("lets the payer choose the amount only when the seller allows it", async () => {
+    const paid = { id: "p1", status: "CAPTURED", amount: 7550, currency: "INR", return_url: null };
+    serve({ "public/checkout/abc": [{ ...BILL, open_amount: true, min_amount: 5000 }], "public/checkout/abc/pay": [paid] });
+    open("/pay/abc");
+    fireEvent.change(await screen.findByLabelText("Amount you want to pay"), { target: { value: "75.50" } });
+    fireEvent.change(screen.getByLabelText("Email for the receipt"), { target: { value: "b@example.org" } });
+    fireEvent.click(screen.getByRole("button", { name: "Pay ₹75.50" }));
+    await screen.findByRole("heading", { name: "Payment received" });
+    expect(calls.find((c) => c.path.endsWith("/pay"))?.body).toMatchObject({ code: null, amount: 7550 });
+  });
+
   it("never offers a field for a card number", async () => {
     serve({ "public/checkout/abc": [BILL] });
     open("/pay/abc");
@@ -163,6 +198,9 @@ const ME = {
   user_name: "Asha",
   user_email: "o@example.org",
   two_factor: false,
+  must_secure: false,
+  require_two_step: false,
+  email_confirmed: true,
   platform_admin: false,
   workspaces: [{ id: "m1", business_name: "Loom", role: "viewer" }],
 };
@@ -176,6 +214,27 @@ describe("workspace", () => {
     expect(nav.getByText("Payments", { selector: "a" })).toBeInTheDocument();
     for (const name of ["API keys", "Webhooks", "Team", "Settings", "All workspaces"]) expect(nav.queryByText(name)).toBeNull();
     expect(screen.queryByRole("button", { name: "New payment link" })).toBeNull();
+  });
+
+  it("opens only the sign-in page when the team requires a second step", async () => {
+    serve({ "merchants/me": [{ ...ME, must_secure: true }], "account/passkeys": [[]], "account/sessions": [[]] });
+    open("/payments");
+    expect(await screen.findByText(/Your team requires two-step sign-in/)).toBeInTheDocument();
+    expect(location.pathname).toBe("/security");
+    expect(calls.some((c) => c.path.startsWith("payments"))).toBe(false);
+  });
+
+  it("finds pages and payments from the keyboard", async () => {
+    serve({
+      "merchants/me": [ME],
+      "payment-links?page=1": [{ items: [], has_more: false }],
+      "search?q=meera": [[{ kind: "payment", id: "p9", title: "Stole", detail: "meera@example.org", amount: 5000, currency: "INR" }]],
+    });
+    open("/links");
+    await screen.findByRole("heading", { level: 1, name: "Payment links" });
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    fireEvent.change(await screen.findByLabelText("Name, email, reference or payment id"), { target: { value: "meera" } });
+    expect(await screen.findByText("Stole")).toHaveAttribute("href", "/payments/p9");
   });
 
   it("sends people to sign-in and remembers the page when the session ends", async () => {

@@ -41,7 +41,7 @@ function Share({ link, onClose }: { link: PayLink; onClose: () => void }) {
   return (
     <Dialog title={`Share “${link.title}”`} onClose={onClose}>
       <p>
-        Anyone with this link can pay {money(link.amount, link.currency)}
+        Anyone with this link can pay {link.open_amount ? "an amount they choose" : money(link.amount, link.currency)}
         {link.reusable ? ", as many times as they like." : ". It closes after one payment."}
       </p>
       <div className="qr">
@@ -119,8 +119,18 @@ function InvoiceItems({ currency }: { currency: string }) {
   );
 }
 
+/** Common GST rates, then a way to leave tax out. Rates are in hundredths of a percent. */
+const TAXES: [string, string][] = [
+  ["0", "No tax"],
+  ["500", "5%"],
+  ["1200", "12%"],
+  ["1800", "18%"],
+  ["2800", "28%"],
+];
+
 function Create({ kind, onClose, onDone }: { kind: "link" | "invoice"; onClose: () => void; onDone: (l: PayLink) => void }) {
   const [currency, setCurrency] = useState("INR");
+  const [open, setOpen] = useState(false);
   const invoice = kind === "invoice";
   return (
     <Dialog title={invoice ? "New invoice" : "New payment link"} onClose={onClose} wide={invoice}>
@@ -133,6 +143,8 @@ function Create({ kind, onClose, onDone }: { kind: "link" | "invoice"; onClose: 
             reference: text(data, "reference") || null,
             customer_id: text(data, "customer") || null,
             currency,
+            tax_rate: Number(data.get("tax") ?? 0),
+            allow_codes: Boolean(data.get("codes")),
           };
           const body = invoice
             ? {
@@ -148,6 +160,8 @@ function Create({ kind, onClose, onDone }: { kind: "link" | "invoice"; onClose: 
                 ...common,
                 amount: minor(data.get("amount")),
                 reusable: Boolean(data.get("reusable")),
+                open_amount: open,
+                min_amount: open && text(data, "least") ? minor(data.get("least")) : null,
                 expires: endOf(text(data, "date")),
               };
           onDone(await api<PayLink>(invoice ? "invoices" : "payment-links", body, key));
@@ -156,8 +170,13 @@ function Create({ kind, onClose, onDone }: { kind: "link" | "invoice"; onClose: 
         <Field label={invoice ? "Invoice title" : "What are you selling?"} name="title" required maxLength={80} autoFocus />
         <Field label="Description" name="description" maxLength={500} />
         <div className="pair">
-          {!invoice && <Field label="Amount" name="amount" inputMode="decimal" placeholder="250.00" required />}
+          {!invoice && <Field label={open ? "Suggested amount" : "Amount"} name="amount" inputMode="decimal" placeholder="250.00" required />}
           <Select label="Currency" value={currency} onChange={(e) => setCurrency(e.target.value)} options={CURRENCIES} />
+          {open ? (
+            <Field label="Smallest amount" name="least" inputMode="decimal" placeholder="10.00" />
+          ) : (
+            <Select label={currency === "INR" ? "GST, added on top" : "Tax, added on top"} name="tax" options={TAXES} />
+          )}
         </div>
         {invoice && <InvoiceItems currency={currency} />}
         <CustomerSelect hint="Leave this open to save whoever pays as a customer." />
@@ -165,6 +184,24 @@ function Create({ kind, onClose, onDone }: { kind: "link" | "invoice"; onClose: 
           <Field label={invoice ? "Due date" : "Closes on"} name="date" type="date" min={today()} hint={invoice ? "14 days from now if left empty." : "Leave empty to keep it open."} />
           <Field label="Your reference" name="reference" maxLength={80} />
         </div>
+        {!invoice && (
+          <label className="check">
+            <input type="checkbox" checked={open} onChange={(e) => setOpen(e.target.checked)} />
+            <span>
+              Let the customer choose the amount
+              <small>Good for donations, tips and deposits.</small>
+            </span>
+          </label>
+        )}
+        {!open && (
+          <label className="check">
+            <input type="checkbox" name="codes" />
+            <span>
+              Accept discount codes
+              <small>Your customer can type one of the codes from your Discounts page.</small>
+            </span>
+          </label>
+        )}
         {!invoice && (
           <label className="check">
             <input type="checkbox" name="reusable" />
@@ -190,7 +227,7 @@ function Links({ kind }: { kind: "link" | "invoice" }) {
   const closed = (l: PayLink) => l.status === "ACTIVE" && !!l.expires && new Date(l.expires) < new Date();
   return (
     <>
-      <Head title={invoice ? "Invoices" : "Payment links"} symbol={invoice ? "№" : "∞"}>
+      <Head title={invoice ? "Invoices" : "Payment links"} object={invoice ? "invoice" : "phone"}>
         <p className="soft">
           {invoice
             ? "Bill for one or more items. The customer pays on a page you share."
@@ -224,7 +261,15 @@ function Links({ kind }: { kind: "link" | "invoice" }) {
                         </div>
                       ),
                     },
-                    { head: "Amount", cell: (l) => money(l.amount, l.currency) },
+                    {
+                      head: "Amount",
+                      cell: (l) => (
+                        <span>
+                          {l.open_amount ? "Customer chooses" : money(l.amount, l.currency)}
+                          {l.tax > 0 && <small>Includes {money(l.tax, l.currency)} tax</small>}
+                        </span>
+                      ),
+                    },
                     { head: "State", cell: (l) => <Status of={closed(l) ? "EXPIRED" : l.status} /> },
                     invoice
                       ? {
@@ -293,15 +338,144 @@ function Links({ kind }: { kind: "link" | "invoice" }) {
 export const PaymentLinks = () => <Links key="link" kind="link" />;
 export const Invoices = () => <Links key="invoice" kind="invoice" />;
 
+type Coupon = {
+  id: string;
+  code: string;
+  percent: number | null;
+  amount: number | null;
+  currency: string | null;
+  min_amount: number;
+  max_uses: number | null;
+  uses: number;
+  expires: string | null;
+  active: boolean;
+};
+export function Discounts() {
+  const { can } = useMe();
+  const load = useLoad<Coupon[]>("coupons");
+  const [adding, setAdding] = useState(false);
+  const [kind, setKind] = useState("percent");
+  const state = (c: Coupon) =>
+    c.expires && new Date(c.expires) < new Date() ? "EXPIRED" : !c.active ? "PAUSED" : c.max_uses === c.uses ? "USED_UP" : "ACTIVE";
+  return (
+    <>
+      <Head title="Discounts" object="tag">
+        <p className="soft">Codes your customers can type at checkout, on links and invoices that accept them.</p>
+        {can("links:write") && (
+          <div>
+            <Button tone="primary" onClick={() => setAdding(true)}>
+              <Plus size={18} />
+              New code
+            </Button>
+          </div>
+        )}
+      </Head>
+      <div className="sheet">
+        <Load from={load}>
+          {(rows) =>
+            rows.length ? (
+              <Table
+                caption="Discount codes"
+                rows={rows}
+                id={(c) => c.id}
+                columns={[
+                  { head: "Code", cell: (c) => <strong>{c.code}</strong> },
+                  {
+                    head: "Takes off",
+                    cell: (c) => (
+                      <span>
+                        {c.percent ? `${c.percent}%` : money(c.amount!, c.currency!)}
+                        {c.min_amount > 0 && <small>From {(c.min_amount / 100).toFixed(2)} upwards</small>}
+                      </span>
+                    ),
+                  },
+                  { head: "Used", cell: (c) => (c.max_uses ? `${c.uses} of ${c.max_uses}` : `${c.uses} ${c.uses === 1 ? "time" : "times"}`) },
+                  { head: "Ends", cell: (c) => (c.expires ? day(c.expires) : "Never") },
+                  { head: "State", cell: (c) => <Status of={state(c)} /> },
+                  {
+                    head: "Actions",
+                    end: true,
+                    cell: (c) =>
+                      can("links:write") ? (
+                        <Action
+                          tone="quiet"
+                          run={async () => {
+                            await api(`coupons/${c.id}/${c.active ? "pause" : "resume"}`, {});
+                            load.reload();
+                          }}
+                        >
+                          {c.active ? "Pause" : "Resume"}
+                        </Action>
+                      ) : null,
+                  },
+                ]}
+              />
+            ) : (
+              <Empty title="No discount codes yet">
+                <p>Create one, then tick “Accept discount codes” on a payment link.</p>
+              </Empty>
+            )
+          }
+        </Load>
+      </div>
+      {adding && (
+        <Dialog title="New discount code" onClose={() => setAdding(false)}>
+          <Form
+            submit="Create code"
+            onSubmit={async (data, key) => {
+              const percent = kind === "percent";
+              await api(
+                "coupons",
+                {
+                  code: text(data, "code"),
+                  percent: percent ? Number(data.get("off")) : null,
+                  amount: percent ? null : minor(data.get("off")),
+                  currency: percent ? null : kind,
+                  min_amount: text(data, "least") ? minor(data.get("least")) : 0,
+                  max_uses: text(data, "uses") ? Number(data.get("uses")) : null,
+                  expires: endOf(text(data, "date")),
+                },
+                key,
+              );
+              setAdding(false);
+              load.reload();
+            }}
+          >
+            <Field label="Code" name="code" pattern="[A-Za-z0-9\-]{3,24}" title="3 to 24 letters, digits or dashes" placeholder="FESTIVE-10" required autoFocus />
+            <div className="pair">
+              <Select
+                label="Kind"
+                value={kind}
+                onChange={(e) => setKind(e.target.value)}
+                options={[["percent", "Percentage"], ...CURRENCIES.map((c) => [c, `Amount in ${c}`] as [string, string])]}
+              />
+              {kind === "percent" ? (
+                <Field key="percent" label="Percent off" name="off" type="number" min={1} max={99} required />
+              ) : (
+                <Field key="amount" label="Amount off" name="off" inputMode="decimal" placeholder="100.00" required />
+              )}
+            </div>
+            <div className="pair">
+              <Field label="Smallest order" name="least" inputMode="decimal" hint="Leave empty for any amount." />
+              <Field label="How many uses" name="uses" type="number" min={1} max={1000000} hint="Leave empty for no limit." />
+            </div>
+            <Field label="Ends on" name="date" type="date" min={today()} hint="Leave empty to keep it going." />
+          </Form>
+        </Dialog>
+      )}
+    </>
+  );
+}
+
 export function Customers() {
   const { can } = useMe();
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(() => new URLSearchParams(location.search).get("q") ?? "");
   const [page, setPage] = useState(1);
   const [adding, setAdding] = useState(false);
   const load = useLoad<Page<Customer>>(`customers?page=${page}&q=${encodeURIComponent(q)}`);
   return (
     <>
-      <Head title="Customers" symbol="☺">
+      <Head title="Customers" object="wallet">
         <p className="soft">People are added when they pay a link or invoice. You can also add them yourself.</p>
         {can("customers:write") && (
           <div>
@@ -413,7 +587,7 @@ export function Plans() {
   }
   return (
     <>
-      <Head title="Plans" symbol="↻">
+      <Head title="Plans" object="cycle">
         <p className="soft">Each plan creates an invoice every month or year, which you can then share.</p>
         {can("billing:write") && (
           <div>

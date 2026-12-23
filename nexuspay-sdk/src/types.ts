@@ -64,6 +64,14 @@ export interface NewLink {
   return_url?: string;
   customer_id?: string;
   reusable?: boolean;
+  /** Hundredths of a percent, so 1800 is 18%. Added on top of the amount. */
+  tax_rate?: number;
+  /** Let the customer choose what to pay. The amount becomes a suggestion. */
+  open_amount?: boolean;
+  /** The least a customer may choose. */
+  min_amount?: number;
+  /** Accept discount codes made in the dashboard. */
+  allow_codes?: boolean;
   /** ISO 8601 */
   expires?: string;
   /** ISO 8601 */
@@ -75,7 +83,10 @@ export interface Link {
   /** The checkout page to send to your customer. */
   url: string;
   title: string;
+  /** What a customer pays, tax included. */
   amount: number;
+  subtotal: number;
+  tax: number;
   currency: Currency;
   reference: string | null;
   status: "ACTIVE" | "HELD" | "PAID" | "CANCELED" | "EXPIRED";

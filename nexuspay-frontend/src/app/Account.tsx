@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { api, useLoad, when } from "../lib/api";
+import { Fingerprint } from "lucide-react";
+import { api, day, useLoad, when } from "../lib/api";
+import { addPasskey } from "../lib/passkey";
 import { Action, Button, CopyText, Dialog, Field, Form, Load, Notice, Table, text, toast } from "../ui/kit";
 import { Head, useMe } from "./Shell";
 
@@ -108,17 +110,94 @@ function TwoStep() {
   );
 }
 
+type Passkey = { id: string; name: string; created_at: string; last_used: string | null };
+function Passkeys() {
+  const { reload } = useMe();
+  const load = useLoad<Passkey[]>("account/passkeys");
+  const [adding, setAdding] = useState(false);
+  function refresh() {
+    load.reload();
+    reload();
+  }
+  return (
+    <section className="sheet">
+      <div className="row apart">
+        <h2>Passkeys</h2>
+        <Button tone="primary" onClick={() => setAdding(true)}>
+          <Fingerprint size={18} />
+          Add a passkey
+        </Button>
+      </div>
+      <p>Sign in with your fingerprint, face or a security key. A passkey only works on this site, so it cannot be tricked out of you.</p>
+      <Load from={load}>
+        {(rows) =>
+          !!rows.length && (
+            <Table
+              caption="Passkeys"
+              rows={rows}
+              id={(p) => p.id}
+              columns={[
+                { head: "Name", cell: (p) => <strong>{p.name}</strong> },
+                { head: "Added", cell: (p) => day(p.created_at) },
+                { head: "Last used", cell: (p) => (p.last_used ? when(p.last_used) : "Never") },
+                {
+                  head: "Actions",
+                  end: true,
+                  cell: (p) => (
+                    <Action
+                      tone="quiet"
+                      ask={`You will not be able to sign in with “${p.name}” any more.`}
+                      done="Passkey removed."
+                      run={async () => {
+                        await api(`account/passkeys/${p.id}/remove`, {});
+                        refresh();
+                      }}
+                    >
+                      Remove
+                    </Action>
+                  ),
+                },
+              ]}
+            />
+          )
+        }
+      </Load>
+      {adding && (
+        <Dialog title="Add a passkey" onClose={() => setAdding(false)}>
+          <Form
+            submit="Continue"
+            onSubmit={async (data) => {
+              await addPasskey(text(data, "name"));
+              setAdding(false);
+              toast("Passkey added.");
+              refresh();
+            }}
+          >
+            <Field label="Name" name="name" defaultValue={device(navigator.userAgent)} required maxLength={80} hint="So you can tell your devices apart." autoFocus />
+          </Form>
+        </Dialog>
+      )}
+    </section>
+  );
+}
+
 export function Security() {
   const { me } = useMe();
   const sessions = useLoad<Session[]>("account/sessions");
   const [version, setVersion] = useState(0);
   return (
     <>
-      <Head title="Your sign-in" symbol="✓">
+      <Head title="Your sign-in" object="padlock">
         <p className="soft">
           Signed in as {me.user_name || me.user_email}, {me.user_email}.
         </p>
       </Head>
+      {me.must_secure && (
+        <Notice tone="warn">
+          Your team requires two-step sign-in. Add a passkey or an authenticator app to open the rest of the workspace.
+        </Notice>
+      )}
+      <Passkeys />
       <div className="halves">
         <TwoStep />
         <section className="sheet">

@@ -126,6 +126,12 @@ def capture(db, p, intent=None, amount=None):
     return updated
 
 
+def release_coupon(db, p):
+    """A payment that never went through gives its use of the discount code back."""
+    if p["coupon_id"]:
+        db.execute("UPDATE coupons SET uses=uses-1 WHERE id=%s", (p["coupon_id"],))
+
+
 def void(db, p, reason):
     updated = db.execute(
         """UPDATE payments SET status='VOIDED',authorization_expires=NULL
@@ -139,6 +145,7 @@ def void(db, p, reason):
             "UPDATE links SET status='ACTIVE' WHERE id=%s AND status='HELD'",
             (p["link_id"],),
         )
+    release_coupon(db, p)
     emit(db, p["merchant"], "payment.voided", {"id": p["id"], "reason": reason})
     return updated
 
@@ -148,6 +155,7 @@ def fail(db, p, code):
         "UPDATE payments SET status='FAILED',decline_code=%s,authorization_expires=NULL WHERE id=%s RETURNING *",
         (code, p["id"]),
     ).fetchone()
+    release_coupon(db, p)
     emit(db, p["merchant"], "payment.failed", {"id": p["id"], "decline_code": code})
     return updated
 
@@ -270,8 +278,8 @@ def sandbox_payment(
     shown = {"name": instrument} | available(order["currency"]).get(instrument, {})
     p = db.execute(
         """INSERT INTO payments(merchant,order_id,amount,currency,method,status,instrument,payer_email,
-        customer_id,link_id,description,metadata,risk_score,risk_reasons,authorization_expires)
-        VALUES(%s,%s,%s,%s,'sandbox',%s,%s,%s,%s,%s,%s,%s,%s,%s,now()+%s::interval)
+        customer_id,link_id,description,metadata,coupon_id,discount,tax,risk_score,risk_reasons,authorization_expires)
+        VALUES(%s,%s,%s,%s,'sandbox',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,now()+%s::interval)
         ON CONFLICT(order_id) DO NOTHING RETURNING *""",
         (
             mid,
@@ -285,6 +293,9 @@ def sandbox_payment(
             extra.get("link_id"),
             extra.get("description"),
             Jsonb(extra.get("metadata") or {}),
+            extra.get("coupon_id"),
+            extra.get("discount", 0),
+            extra.get("tax", 0),
             score,
             reasons,
             "15 minutes" if spec.get("challenge") else "7 days",

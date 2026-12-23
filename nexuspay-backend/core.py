@@ -25,7 +25,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from prometheus_client import CONTENT_TYPE_LATEST, Histogram, generate_latest
-from psycopg import OperationalError
+from psycopg import Error, OperationalError
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool, PoolTimeout
@@ -349,6 +349,9 @@ async def screen(req, call_next):
                 route,
                 res.status_code,
             ).observe(time.perf_counter() - start)
+        if caller := getattr(req.state, "caller", None):
+            took = round((time.perf_counter() - start) * 1000)
+            await run_in_threadpool(record, caller, req, res.status_code, took)
         return res
     except HTTPException as exc:
         return error(exc.status_code, exc.detail, getattr(exc, "reason", None))
@@ -361,6 +364,25 @@ async def screen(req, call_next):
         # Full detail goes to the log. The caller gets an id to quote.
         log.exception("Unhandled error %s", request_id.get())
         return error(500, "Something went wrong on our side.")
+
+
+def record(caller, req, status, took):
+    """Keep a line about each API key request, so developers can see what their server sent."""
+    try:
+        with counters.connection() as db:
+            db.execute(
+                "INSERT INTO api_requests(merchant,api_key,method,path,status,took_ms,request_id) VALUES(%s,%s,%s,%s,%s,%s,%s)",
+                (
+                    *caller,
+                    req.method,
+                    req.url.path[:200],
+                    status,
+                    took,
+                    request_id.get(),
+                ),
+            )
+    except (PoolTimeout, Error):
+        log.exception("Could not record an API request")
 
 
 READ = {
@@ -419,6 +441,8 @@ class Actor:
     session: UUID | None = None
     key: str | None = None
     sudo: bool = False
+    # The team requires two steps and this session was opened with one.
+    locked: bool = False
 
 
 def credentials(req):
@@ -461,12 +485,13 @@ def key_actor(db, req):
     return row, "api_key", frozenset(LEGACY_SCOPES), "legacy"
 
 
-def actor(db, req, permission=None, sudo=False):
+def actor(db, req, permission=None, sudo=False, allow_locked=False):
     """Resolve who is calling and refuse them unless their role or key allows it."""
     ip = str(req.state.ip)
     if req.headers.get("authorization"):
         row, role, permissions, key = key_actor(db, req)
         require(row, "Invalid credentials")
+        req.state.caller = row["id"], key
         who = Actor(
             row["id"],
             row["business_name"],
@@ -486,7 +511,8 @@ def actor(db, req, permission=None, sudo=False):
     else:
         row = db.execute(
             """SELECT s.id AS session,s.sudo_until>now() AS sudo,s.last_seen<now()-interval '1 minute' AS stale,
-            u.id AS user_id,u.email,m.id,m.business_name,b.role FROM sessions s
+            u.id AS user_id,u.email,m.id,m.business_name,b.role,
+            m.require_two_step AND NOT (u.totp_enabled OR s.strong) AS locked FROM sessions s
             JOIN users u ON u.id=s.user_id JOIN merchants m ON m.id=s.merchant
             JOIN members b ON b.merchant=m.id AND b.user_id=u.id
             WHERE s.token=%s AND s.expires>now() AND s.last_seen>now()-interval '1 hour'
@@ -508,12 +534,20 @@ def actor(db, req, permission=None, sudo=False):
             user=row["user_id"],
             session=row["session"],
             sudo=row["sudo"],
+            locked=row["locked"],
         )
     require(
         limit("merchant:" + str(who.mid), 300),
         "Merchant request limit reached",
         429,
         "rate_limited",
+    )
+    # Routes without a permission stay open, because they are where a second step is set up.
+    require(
+        not (permission and who.locked) or allow_locked,
+        "Your team requires two-step sign-in. Set it up to continue.",
+        403,
+        "two_step_required",
     )
     if permission:
         require(

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Plus, Send } from "lucide-react";
-import { api, day, useLoad, when } from "../lib/api";
-import { Action, Button, Dialog, Empty, Field, Form, Load, Secret, Status, Table, text, toast } from "../ui/kit";
+import { api, day, useLoad, when, type Page } from "../lib/api";
+import { Action, Button, Dialog, Empty, Field, Form, Load, Pager, Secret, Status, Table, text, toast } from "../ui/kit";
 import { Head, useMe } from "./Shell";
 
 type Key = {
@@ -31,7 +31,7 @@ export function ApiKeys() {
     k.revoked_at ? "Revoked" : k.expires && new Date(k.expires) < new Date() ? "Expired" : "Active";
   return (
     <>
-      <Head title="API keys" symbol="{ }">
+      <Head title="API keys" object="key">
         <p className="soft">Give each server its own key with only the access it needs. Keep keys out of browsers and apps.</p>
         <div className="row">
           <Button tone="primary" onClick={() => setAdding(true)}>
@@ -192,7 +192,7 @@ export function Webhooks() {
   }
   return (
     <>
-      <Head title="Webhooks" symbol="↗">
+      <Head title="Webhooks" object="soundbox">
         <p className="soft">NexusPay calls your server when something happens, and tries 8 times if it does not answer.</p>
         <div className="row">
           <Button tone="primary" onClick={() => setAdding(true)}>
@@ -356,12 +356,89 @@ export function Webhooks() {
   );
 }
 
+type ApiRequest = {
+  id: number;
+  method: string;
+  path: string;
+  status: number;
+  took_ms: number;
+  key_name: string | null;
+  request_id: string;
+  created_at: string;
+};
+export function Requests() {
+  const [failed, setFailed] = useState(false);
+  // Each entry is the id that a page starts after, so new requests never shift the pages.
+  const [starts, setStarts] = useState<number[]>([]);
+  const before = starts[starts.length - 1];
+  const load = useLoad<Page<ApiRequest>>(`api-requests?failed=${failed}${before ? `&before=${before}` : ""}`);
+  return (
+    <>
+      <Head title="API requests" object="chip">
+        <p className="soft">What your server asked for in the last 7 days. Request bodies are never kept.</p>
+      </Head>
+      <div className="sheet">
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={failed}
+            onChange={(e) => {
+              setFailed(e.target.checked);
+              setStarts([]);
+            }}
+          />
+          <span>Only requests that failed</span>
+        </label>
+        <Load from={load}>
+          {({ items, has_more }) =>
+            items.length ? (
+              <>
+                <Table
+                  caption="API requests"
+                  rows={items}
+                  id={(r) => String(r.id)}
+                  columns={[
+                    { head: "Answer", cell: (r) => <span className={`status ${r.status < 400 ? "good" : "bad"}`}>{r.status}</span> },
+                    {
+                      head: "Request",
+                      cell: (r) => (
+                        <div>
+                          <code>
+                            {r.method} {r.path}
+                          </code>
+                          <small>{r.request_id}</small>
+                        </div>
+                      ),
+                    },
+                    { head: "Key", cell: (r) => r.key_name ?? "First key" },
+                    { head: "Took", cell: (r) => `${r.took_ms} ms` },
+                    { head: "When", cell: (r) => when(r.created_at), end: true },
+                  ]}
+                />
+                <Pager
+                  page={starts.length + 1}
+                  more={has_more}
+                  go={(page) => setStarts(page > starts.length + 1 ? [...starts, items[items.length - 1].id] : starts.slice(0, -1))}
+                />
+              </>
+            ) : (
+              <Empty title={failed ? "Nothing failed" : "No requests yet"}>
+                <p>{failed ? "Every request in the last 7 days worked." : "Call the API with one of your keys and it shows up here."}</p>
+              </Empty>
+            )
+          }
+        </Load>
+      </div>
+    </>
+  );
+}
+
 type Event = { id: string; kind: string; payload: unknown; created_at: string };
 export function Events() {
   const load = useLoad<Event[]>("logs");
   return (
     <>
-      <Head title="Events" symbol="§">
+      <Head title="Events" object="terminal">
         <p className="soft">The latest 100 things that happened in this workspace, with the data your webhooks receive.</p>
       </Head>
       <div className="sheet">

@@ -41,6 +41,10 @@ Currency = Literal["USD", "INR", "GBP", "EUR"]
 TEST_CODE = "123456"
 
 
+def tax_on(amount, rate):
+    return (amount * rate + 5000) // 10000
+
+
 class Customer(Body):
     name: Text
     email: EmailStr
@@ -67,6 +71,12 @@ class Link(Body):
     expires: datetime | None = None
     items: list[Item] = Field(default=[], max_length=50)
     due: datetime | None = None
+    # Hundredths of a percent, so 1800 is 18%. Tax is added to the amount.
+    tax_rate: int = Field(default=0, ge=0, le=5000, strict=True)
+    # The payer chooses what to pay, and the amount is only a suggestion.
+    open_amount: bool = False
+    min_amount: int | None = Field(default=None, ge=100, le=99999999, strict=True)
+    allow_codes: bool = False
 
     @field_validator("expires", "due")
     @classmethod
@@ -84,12 +94,43 @@ class Link(Body):
             self.amount = total
         if self.amount is None:
             raise ValueError("add an amount or items")
+        if self.amount + tax_on(self.amount, self.tax_rate) > 99999999:
+            raise ValueError("total is outside the accepted range")
+        if self.open_amount and (self.items or self.tax_rate or self.allow_codes):
+            raise ValueError("a chosen amount cannot have items, tax or discount codes")
+        if (self.min_amount or 0) > (self.amount if self.open_amount else 0):
+            raise ValueError(
+                "min_amount needs open_amount and cannot be above the amount"
+            )
         if self.expires and self.expires <= datetime.now(UTC):
             raise ValueError("expiry must be in the future")
         return self
 
 
-class Pay(Body):
+class Quote(Body):
+    code: str | None = Field(default=None, max_length=24)
+    amount: int | None = Field(default=None, ge=100, le=99999999, strict=True)
+
+
+class Coupon(Body):
+    code: str = Field(pattern=r"^[A-Za-z0-9-]{3,24}$")
+    percent: int | None = Field(default=None, ge=1, le=99, strict=True)
+    amount: int | None = Field(default=None, ge=1, le=99999999, strict=True)
+    currency: Currency | None = None
+    min_amount: int = Field(default=0, ge=0, le=99999999, strict=True)
+    max_uses: int | None = Field(default=None, ge=1, le=1000000, strict=True)
+    expires: datetime | None = None
+
+    @model_validator(mode="after")
+    def one_kind(self):
+        if (self.percent is None) == (self.amount is None):
+            raise ValueError("choose a percentage or an amount")
+        if (self.amount is None) != (self.currency is None):
+            raise ValueError("an amount needs a currency, and a percentage has none")
+        return self
+
+
+class Pay(Quote):
     instrument: str = Field(max_length=40)
     email: EmailStr
     name: str = Field(default="", max_length=80)
@@ -170,6 +211,35 @@ def customers(
         return ok({"items": rows[:20], "page": page, "has_more": len(rows) > 20})
 
 
+@api.get("/search")
+def search(request: Request, q: str = Query(min_length=2, max_length=80)):
+    """Find anything by a name, an email, a reference or the start of an id."""
+    with pool.connection() as db:
+        who = actor(db, request, "payments:read")
+        return ok(
+            db.execute(
+                """(SELECT 'payment' AS kind,id,coalesce(description,payer_email,'Payment') AS title,payer_email AS detail,amount,currency
+                  FROM payments WHERE merchant=%(m)s AND (id::text LIKE %(p)s OR strpos(lower(concat_ws(' ',payer_email,description)),%(q)s)>0)
+                  ORDER BY created_at DESC LIMIT 6)
+                UNION ALL (SELECT kind,id,title,reference,amount,currency
+                  FROM links WHERE merchant=%(m)s AND strpos(lower(concat_ws(' ',title,reference)),%(q)s)>0
+                  ORDER BY created_at DESC LIMIT 6)
+                UNION ALL (SELECT 'customer',id,name,email,NULL,NULL
+                  FROM customers WHERE merchant=%(m)s AND strpos(lower(name||' '||email),%(q)s)>0
+                  ORDER BY created_at DESC LIMIT 6)""",
+                # An id holds only hex digits and dashes, so wildcards cannot reach LIKE.
+                {
+                    "m": who.mid,
+                    "q": q.strip().lower(),
+                    "p": "".join(c for c in q.lower() if c in "0123456789abcdef-") + "%"
+                    if len(q.strip()) >= 6
+                    and not set(q.strip().lower()) - set("0123456789abcdef-")
+                    else "",
+                },
+            ).fetchall()
+        )
+
+
 # --- Payment links and invoices
 
 
@@ -184,16 +254,18 @@ def add_link(db, mid, body, kind, plan=None):
             (body.customer_id, mid),
         ).fetchone()
         require(found, "Customer not found", 404)
+    tax = tax_on(body.amount, body.tax_rate)
     row = db.execute(
-        """INSERT INTO links(merchant,kind,slug,title,description,amount,currency,items,reference,return_url,customer_id,plan_id,reusable,expires,due)
-        VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
+        """INSERT INTO links(merchant,kind,slug,title,description,amount,currency,items,reference,return_url,customer_id,plan_id,reusable,expires,due,
+        subtotal,tax,tax_rate,open_amount,min_amount,allow_codes)
+        VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
         (
             mid,
             kind,
             secrets.token_urlsafe(16),
             body.title,
             body.description,
-            body.amount,
+            body.amount + tax,
             body.currency,
             Jsonb([i.model_dump() for i in body.items]),
             body.reference,
@@ -203,6 +275,12 @@ def add_link(db, mid, body, kind, plan=None):
             body.reusable and kind == "link",
             body.expires,
             body.due,
+            body.amount,
+            tax,
+            body.tax_rate,
+            body.open_amount,
+            body.min_amount,
+            body.allow_codes,
         ),
     ).fetchone()
     row = shareable(row)
@@ -266,6 +344,96 @@ def cancel_link(request: Request, lid: UUID):
     return mutate(request, {}, run, "links:write")
 
 
+# --- Discount codes
+
+
+@api.get("/coupons")
+def coupons(request: Request):
+    with pool.connection() as db:
+        who = actor(db, request, "links:read")
+        return ok(
+            db.execute(
+                "SELECT * FROM coupons WHERE merchant=%s ORDER BY created_at DESC LIMIT 200",
+                (who.mid,),
+            ).fetchall()
+        )
+
+
+@api.post("/coupons")
+def create_coupon(request: Request, body: Coupon):
+    def run(db, who):
+        row = db.execute(
+            """INSERT INTO coupons(merchant,code,percent,amount,currency,min_amount,max_uses,expires)
+            VALUES(%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(merchant,code) DO NOTHING RETURNING *""",
+            (
+                who.mid,
+                body.code.upper(),
+                body.percent,
+                body.amount,
+                body.currency,
+                body.min_amount,
+                body.max_uses,
+                body.expires,
+            ),
+        ).fetchone()
+        require(row, "You already have a code with this name.", 409)
+        audit(db, who, "coupon.created", row["code"])
+        return row
+
+    return mutate(request, body, run, "links:write")
+
+
+@api.post("/coupons/{cid}/{action}")
+def change_coupon(request: Request, cid: UUID, action: Literal["pause", "resume"]):
+    def run(db, who):
+        row = db.execute(
+            "UPDATE coupons SET active=%s WHERE id=%s AND merchant=%s RETURNING *",
+            (action == "resume", cid, who.mid),
+        ).fetchone()
+        require(row, "Discount code not found", 404)
+        audit(db, who, "coupon." + action, row["code"])
+        return row
+
+    return mutate(request, {}, run, "links:write")
+
+
+def price(db, link, body):
+    """What one payer owes. The server alone decides this, whatever the page showed."""
+    subtotal, discount, coupon = link["subtotal"], 0, None
+    if link["open_amount"]:
+        subtotal = body.amount or subtotal
+        least = link["min_amount"] or 100
+        require(
+            subtotal >= least, "That is below the smallest amount.", 422, "too_small"
+        )
+    else:
+        require(body.amount is None, "This page has a fixed price.", 422)
+    if body.code:
+        coupon = db.execute(
+            """SELECT * FROM coupons WHERE merchant=%s AND code=%s AND active AND %s
+            AND (expires IS NULL OR expires>now()) AND (max_uses IS NULL OR uses<max_uses)
+            AND (currency IS NULL OR currency=%s) AND min_amount<=%s FOR UPDATE""",
+            (
+                link["merchant"],
+                body.code.strip().upper(),
+                link["allow_codes"],
+                link["currency"],
+                subtotal,
+            ),
+        ).fetchone()
+        require(coupon, "That code does not work here.", 409, "code_invalid")
+        off = coupon["amount"] or subtotal * coupon["percent"] // 100
+        # No payment can be below 1.00, so a large discount stops there.
+        discount = max(0, min(off, subtotal - 100))
+    tax = tax_on(subtotal - discount, link["tax_rate"])
+    return {
+        "subtotal": subtotal,
+        "discount": discount,
+        "tax": tax,
+        "total": subtotal - discount + tax,
+    }, coupon
+
+
 # --- Public checkout. The unguessable slug is the only credential.
 
 
@@ -288,7 +456,8 @@ def open_link(db, slug, lock=False):
 
 
 def receipt(p, link):
-    result = {k: p[k] for k in ("id", "status", "amount", "currency", "instrument")}
+    shown = ("id", "status", "amount", "currency", "instrument", "discount", "tax")
+    result = {k: p[k] for k in shown}
     result["return_url"] = link["return_url"]
     if p["status"] == "FAILED":
         result["message"] = DECLINES.get(p["decline_code"], "The payment failed.")
@@ -314,6 +483,12 @@ def checkout(slug: str):
             "support_email",
             "brand_color",
             "return_url",
+            "subtotal",
+            "tax",
+            "tax_rate",
+            "open_amount",
+            "min_amount",
+            "allow_codes",
         ]
         return ok(
             {k: row[k] for k in shown}
@@ -345,6 +520,15 @@ def hold_link(db, p):
         )
 
 
+@api.post("/public/checkout/{slug}/quote")
+def quote(slug: str, request: Request, body: Quote):
+    # The limit also stops someone from guessing codes.
+    ip = str(request.state.ip)
+    require(limit("quote:" + ip, 20), "Too many attempts", 429, "rate_limited")
+    with pool.connection() as db:
+        return ok(price(db, open_link(db, slug), body)[0])
+
+
 @api.post("/public/checkout/{slug}/pay")
 def pay_link(
     slug: str,
@@ -369,8 +553,13 @@ def pay_link(
                     db, mid, body.name.strip() or email.split("@")[0], email
                 )["id"]
             )
+            owed, coupon = price(db, link, body)
+            if coupon:
+                db.execute(
+                    "UPDATE coupons SET uses=uses+1 WHERE id=%s", (coupon["id"],)
+                )
             order = new_order(
-                db, mid, link["amount"], link["currency"], link["reference"]
+                db, mid, owed["total"], link["currency"], link["reference"]
             )
             p = sandbox_payment(
                 db,
@@ -384,6 +573,9 @@ def pay_link(
                 customer_id=customer,
                 link_id=link["id"],
                 description=link["title"],
+                coupon_id=coupon and coupon["id"],
+                discount=owed["discount"],
+                tax=owed["tax"],
             )
             secret = secrets.token_urlsafe(32)
             db.execute(

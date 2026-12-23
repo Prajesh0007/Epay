@@ -1,19 +1,26 @@
 /** Owns every 3D scene on the page. Each message names a scene and one of its methods. */
 import { mount, type Stage, type StageMode, type StageOptions } from "./engine";
 
-export type Start = { canvas: OffscreenCanvas; mode: StageMode; options: StageOptions; font: string };
+/** A font file, and the characters it holds. */
+export type Typeface = { family: string; url: string; weight: string; range: string };
+export type Start = { canvas: OffscreenCanvas; mode: StageMode; options: StageOptions; fonts: Typeface[] };
 type Call = { [K in Exclude<keyof Stage, "ready">]: { call: K; args: Parameters<Stage[K]> } }[Exclude<keyof Stage, "ready">];
 export type ToWorker = { id: number } & (Call | { call: "mount"; args: [Start] });
 export type FromWorker = { id: number; ready: boolean };
 
 const stages = new Map<number, Stage>();
-let font: Promise<unknown> | undefined;
+let ready: Promise<unknown> | undefined;
 
-/** The card is drawn once, so the typeface has to be ready first. */
-function typeface(url: string) {
-  const face = new FontFace("Anek Latin Variable", `url(${url})`, { weight: "100 800" });
-  (self as unknown as { fonts: FontFaceSet }).fonts.add(face);
-  return face.load().catch(() => null);
+/** Cards and coins are drawn once, so the typefaces have to be ready first. */
+function typefaces(list: Typeface[]) {
+  const { fonts } = self as unknown as { fonts: FontFaceSet };
+  return Promise.all(
+    list.map(({ family, url, weight, range }) => {
+      const face = new FontFace(family, `url(${url})`, { weight, unicodeRange: range });
+      fonts.add(face);
+      return face.load().catch(() => null);
+    }),
+  );
 }
 
 async function handle(message: ToWorker) {
@@ -25,8 +32,8 @@ async function handle(message: ToWorker) {
     return;
   }
   const answer = (ready: boolean) => self.postMessage({ id, ready } satisfies FromWorker);
-  const [{ canvas, mode, options, font: url }] = message.args;
-  await (font ??= typeface(url));
+  const [{ canvas, mode, options, fonts }] = message.args;
+  await (ready ??= typefaces(fonts));
   try {
     const stage = mount(canvas, mode, options);
     stages.set(id, stage);
