@@ -417,7 +417,7 @@ def test_analytics(owner, join, client):
     assert read(stranger)["current"]["customers"] == 0
 
 
-def test_details_behind_every_number(owner, client):
+def test_details_behind_every_number(owner):
     coupon = data(send(owner, "coupons", {"code": "TEN", "percent": 10}))
     link = make_link(owner, allow_codes=True, reusable=True, tax_rate=1800)
     first = data(pay(link, code="TEN"))
@@ -490,7 +490,7 @@ def test_details_behind_every_number(owner, client):
         {},
     ):
         assert owner.get("/api/v1/explore", params=bad).status_code == 422, bad
-    assert client.get("/api/v1/explore?currency=INR").status_code == 401
+    assert browser().get("/api/v1/explore?currency=INR").status_code == 401
     stranger = browser()
     data(
         send(
