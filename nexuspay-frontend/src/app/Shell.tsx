@@ -185,9 +185,9 @@ function Reauth({ twoFactor }: { twoFactor: boolean }) {
 type Found = { kind: "payment" | "link" | "invoice" | "customer"; id: string; title: string; detail: string | null; amount: number | null; currency: string | null };
 const PLACE: Record<Found["kind"], (f: Found) => string> = {
   payment: (f) => `/payments/${f.id}`,
-  link: () => "/links",
-  invoice: () => "/invoices",
-  customer: (f) => `/customers?q=${encodeURIComponent(f.detail ?? f.title)}`,
+  link: (f) => `/links/${f.id}`,
+  invoice: (f) => `/invoices/${f.id}`,
+  customer: (f) => `/customers/${f.id}`,
 };
 /** Opens with Ctrl K or Cmd K. Finds pages by name, and payments, links and people by what they contain. */
 function Finder({ pages, onClose }: { pages: Item[]; onClose: () => void }) {

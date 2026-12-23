@@ -508,15 +508,15 @@ def settle(request: Request):
 
 
 @api.get("/merchants/settlements")
-def settlements(request: Request):
+def settlements(request: Request, id: UUID | None = None):
     with pool.connection() as db:
         mid = actor(db, request, "settlements:read").mid
         return ok(
             db.execute(
                 """SELECT s.*,count(p.payment_id) AS payments FROM settlements s
                 LEFT JOIN settlement_payments p ON p.settlement_id=s.id
-                WHERE s.merchant=%s GROUP BY s.id ORDER BY s.created_at DESC LIMIT 100""",
-                (mid,),
+                WHERE s.merchant=%s AND s.id=coalesce(%s,s.id) GROUP BY s.id ORDER BY s.created_at DESC LIMIT 100""",
+                (mid, id),
             ).fetchall()
         )
 
@@ -525,14 +525,14 @@ def settlements(request: Request):
 
 
 @api.get("/subscriptions")
-def plans(request: Request):
+def plans(request: Request, id: UUID | None = None):
     with pool.connection() as db:
         mid = actor(db, request, "billing:read").mid
         return ok(
             db.execute(
                 """SELECT p.*,c.name AS customer_name FROM plans p LEFT JOIN customers c ON c.id=p.customer_id
-                WHERE p.merchant=%s ORDER BY p.status,p.due LIMIT 100""",
-                (mid,),
+                WHERE p.merchant=%s AND p.id=coalesce(%s,p.id) ORDER BY p.status,p.due LIMIT 100""",
+                (mid, id),
             ).fetchall()
         )
 

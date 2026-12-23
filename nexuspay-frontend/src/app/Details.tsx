@@ -198,7 +198,8 @@ export function LinkPage() {
 }
 
 export function PlanPage() {
-  const load = useLoad<Plan[]>("subscriptions");
+  const { id } = useParams();
+  const load = useLoad<Plan[]>("subscriptions?id=" + id);
   return (
     <Load from={load}>
       {(rows) => (
@@ -235,7 +236,8 @@ export function PlanPage() {
 }
 
 export function CouponPage() {
-  const load = useLoad<Coupon[]>("coupons");
+  const { id } = useParams();
+  const load = useLoad<Coupon[]>("coupons?id=" + id);
   return (
     <Load from={load}>
       {(rows) => (
@@ -268,7 +270,8 @@ export function CouponPage() {
 }
 
 export function PayoutPage() {
-  const load = useLoad<Settlement[]>("merchants/settlements");
+  const { id } = useParams();
+  const load = useLoad<Settlement[]>("merchants/settlements?id=" + id);
   return (
     <Load from={load}>
       {(rows) => (
@@ -299,7 +302,8 @@ export function PayoutPage() {
 }
 
 export function DisputePage() {
-  const load = useLoad<Dispute[]>("disputes");
+  const { id } = useParams();
+  const load = useLoad<Dispute[]>("disputes?id=" + id);
   return (
     <Load from={load}>
       {(rows) => (

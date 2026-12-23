@@ -337,7 +337,7 @@ def create_invoice(request: Request, body: Link):
 
 LINK_STATES = {
     None: "true",
-    "open": "l.status='ACTIVE' AND (l.expires IS NULL OR l.expires>now())",
+    "open": "(l.status='HELD' OR l.status='ACTIVE' AND (l.expires IS NULL OR l.expires>now()))",
     "paid": "l.payments_count>0",
     "overdue": "l.status='ACTIVE' AND l.due<now()",
     "closed": "(l.status IN ('CANCELED','EXPIRED') OR l.status='ACTIVE' AND l.expires<=now())",
@@ -395,13 +395,13 @@ def cancel_link(request: Request, lid: UUID):
 
 
 @api.get("/coupons")
-def coupons(request: Request):
+def coupons(request: Request, id: UUID | None = None):
     with pool.connection() as db:
         who = actor(db, request, "links:read")
         return ok(
             db.execute(
-                "SELECT * FROM coupons WHERE merchant=%s ORDER BY created_at DESC LIMIT 200",
-                (who.mid,),
+                "SELECT * FROM coupons WHERE merchant=%s AND id=coalesce(%s,id) ORDER BY created_at DESC LIMIT 200",
+                (who.mid, id),
             ).fetchall()
         )
 
@@ -692,13 +692,13 @@ def locked_dispute(db, mid, did):
 
 
 @api.get("/disputes")
-def disputes(request: Request):
+def disputes(request: Request, id: str | None = Query(None, max_length=80)):
     with pool.connection() as db:
         who = actor(db, request, "disputes:read")
         return ok(
             db.execute(
-                "SELECT d.* FROM disputes d JOIN payments p ON d.payment_id=p.id WHERE p.merchant=%s ORDER BY d.created_at DESC LIMIT 100",
-                (who.mid,),
+                "SELECT d.* FROM disputes d JOIN payments p ON d.payment_id=p.id WHERE p.merchant=%s AND d.id=coalesce(%s,d.id) ORDER BY d.created_at DESC LIMIT 100",
+                (who.mid, id),
             ).fetchall()
         )
 

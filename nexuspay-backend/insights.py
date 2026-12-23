@@ -12,62 +12,6 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 api = APIRouter(prefix="/api/v1")
 
 
-@api.get("/insights")
-def insights(
-    request: Request,
-    currency: Literal["USD", "INR", "GBP", "EUR"] = "USD",
-    days: int = Query(30, ge=7, le=90),
-):
-    with pool.connection() as db:
-        args = {
-            "m": actor(db, request, "insights:read").mid,
-            "c": currency,
-            "d": days,
-        }
-        scope = "merchant=%(m)s AND currency=%(c)s AND created_at>=current_date-%(d)s+1"
-        series = db.execute(
-            f"""SELECT day::date AS day,coalesce(sum(p.captured),0)::bigint AS captured,
-            coalesce(sum(p.refunded),0)::bigint AS refunded,count(p.id) AS payments,
-            count(p.id) FILTER(WHERE p.status='FAILED') AS failed
-            FROM generate_series(current_date-%(d)s+1,current_date,interval '1 day') day
-            LEFT JOIN (SELECT * FROM payments WHERE {scope}) p ON p.created_at::date=day::date GROUP BY day ORDER BY day""",
-            args,
-        ).fetchall()
-        totals = db.execute(
-            """SELECT created_at>=current_date-%(d)s+1 AS current,count(*) AS payments,
-            coalesce(sum(captured),0)::bigint AS captured,coalesce(sum(refunded),0)::bigint AS refunded,
-            count(*) FILTER(WHERE captured>0) AS succeeded,count(*) FILTER(WHERE status='FAILED') AS failed
-            FROM payments WHERE merchant=%(m)s AND currency=%(c)s AND created_at>=current_date-2*%(d)s+1 GROUP BY 1""",
-            args,
-        ).fetchall()
-        methods = db.execute(
-            f"""SELECT coalesce(instrument->>'type',method) AS name,count(*) AS payments,sum(captured)::bigint AS captured
-            FROM payments WHERE {scope} GROUP BY 1 ORDER BY 3 DESC,2 DESC""",
-            args,
-        ).fetchall()
-        declines = db.execute(
-            f"SELECT decline_code AS name,count(*) AS payments FROM payments WHERE {scope} AND decline_code IS NOT NULL GROUP BY 1 ORDER BY 2 DESC LIMIT 6",
-            args,
-        ).fetchall()
-        used = db.execute(
-            "SELECT currency,count(*) AS payments FROM payments WHERE merchant=%(m)s GROUP BY 1 ORDER BY 2 DESC",
-            args,
-        ).fetchall()
-        names = ("payments", "captured", "refunded", "succeeded", "failed")
-        empty = dict.fromkeys(names, 0)
-        split = {row.pop("current"): row for row in totals}
-        return ok(
-            {
-                "series": series,
-                "current": split.get(True, empty),
-                "previous": split.get(False, empty),
-                "methods": methods,
-                "declines": declines,
-                "currencies": used,
-            }
-        )
-
-
 # --- Choosing payments. The list, the export and every detail page use the same filters.
 
 DISPUTED = "EXISTS(SELECT 1 FROM disputes d WHERE d.payment_id=p.id)"
@@ -84,15 +28,27 @@ KINDS = {
     "disputed": DISPUTED,
     "returning": RETURNING,
     "clearing": "p.method='sandbox' AND p.captured_at>now()-interval '48 hours'",
-    "cleared": """p.method='sandbox' AND p.captured_at<=now()-interval '48 hours'
+    # The same payments a payout would take, so a fully refunded one is not waiting for anything.
+    "cleared": """p.method='sandbox' AND p.status IN ('CAPTURED','PARTIAL') AND p.captured_at<=now()-interval '48 hours'
       AND NOT EXISTS(SELECT 1 FROM settlement_payments s WHERE s.payment_id=p.id)""",
 }
-LOCAL = "(p.created_at AT TIME ZONE 'UTC'+%(offset)s*interval '1 minute')"
+# Days, weekdays and hours are the reader's own. `offset` is minutes ahead of UTC.
+# shortcut: one offset for the whole period, so days before a clock change are an hour off. India has none.
+AHEAD = "%(offset)s*interval '1 minute'"
+LOCAL = f"(p.created_at AT TIME ZONE 'UTC'+{AHEAD})"
+TODAY = f"(now() AT TIME ZONE 'UTC'+{AHEAD})::date"
+
+
+def start(day):
+    """The moment a day of the reader begins."""
+    return f"(({day})::timestamp-{AHEAD}) AT TIME ZONE 'UTC'"
+
+
 TESTS = {
     "since": "p.created_at>=%(since)s",
     "until": "p.created_at<%(until)s",
-    "days": "p.created_at>=current_date-%(days)s+1",
-    "day": "p.created_at>=%(day)s::date AND p.created_at<%(day)s::date+1",
+    "days": f"p.created_at>={start(TODAY + '-%(days)s+1')}",
+    "day": f"p.created_at>={start('%(day)s::date')} AND p.created_at<{start('%(day)s::date+1')}",
     "status": "p.status=%(status)s",
     "currency": "p.currency=%(currency)s",
     "type": "coalesce(p.instrument->>'type',p.method)=%(type)s",
@@ -171,9 +127,7 @@ COUNTS = f"""count(*) AS payments,
  count(DISTINCT p.payer_email) FILTER(WHERE {RETURNING}) AS returning,
  count(*) FILTER(WHERE {DISPUTED}) AS disputes"""
 # The same calendar days on every page, so two pages never show different totals.
-BEFORE = (
-    "p.created_at>=current_date-2*%(days)s+1 AND p.created_at<current_date-%(days)s+1"
-)
+BEFORE = f"p.created_at>={start(TODAY + '-2*%(days)s+1')} AND p.created_at<{start(TODAY + '-%(days)s+1')}"
 
 
 def compare(db, args):
@@ -181,6 +135,58 @@ def compare(db, args):
     now = f"SELECT {COUNTS} FROM payments p WHERE {where(args)}"
     then = f"SELECT {COUNTS} FROM payments p WHERE {where(args, 'days')} AND {BEFORE}"
     return db.execute(now, args).fetchone(), db.execute(then, args).fetchone()
+
+
+def by_day(db, args):
+    """One row for each day of the period, also for days without payments."""
+    counts = COUNTS.replace("count(*) AS payments", "count(p.id) AS payments")
+    return db.execute(
+        f"""SELECT {TODAY}-n AS day,{counts} FROM generate_series(0,%(span)s-1) n
+        LEFT JOIN payments p ON p.created_at>={start(TODAY + "-n")} AND p.created_at<{start(TODAY + "-n+1")}
+        AND {where(args)} GROUP BY n ORDER BY day""",
+        args | {"span": args.get("days") or 90},
+    ).fetchall()
+
+
+@api.get("/insights")
+def insights(
+    request: Request,
+    currency: Literal["USD", "INR", "GBP", "EUR"] = "USD",
+    days: int = Query(30, ge=7, le=90),
+    offset: int = Query(0, ge=-840, le=840),
+):
+    with pool.connection() as db:
+        args = {
+            "m": actor(db, request, "insights:read").mid,
+            "currency": currency,
+            "days": days,
+            "offset": offset,
+        }
+        scope = where(args)
+        current, previous = compare(db, args)
+        methods = db.execute(
+            f"""SELECT coalesce(p.instrument->>'type',p.method) AS name,count(*) AS payments,sum(p.captured)::bigint AS captured
+            FROM payments p WHERE {scope} GROUP BY 1 ORDER BY 3 DESC,2 DESC""",
+            args,
+        ).fetchall()
+        declines = db.execute(
+            f"SELECT p.decline_code AS name,count(*) AS payments FROM payments p WHERE {scope} AND p.decline_code IS NOT NULL GROUP BY 1 ORDER BY 2 DESC LIMIT 6",
+            args,
+        ).fetchall()
+        used = db.execute(
+            "SELECT currency,count(*) AS payments FROM payments WHERE merchant=%(m)s GROUP BY 1 ORDER BY 2 DESC",
+            args,
+        ).fetchall()
+        return ok(
+            {
+                "series": by_day(db, args),
+                "current": current,
+                "previous": previous,
+                "methods": methods,
+                "declines": declines,
+                "currencies": used,
+            }
+        )
 
 
 @api.get("/explore")
@@ -201,13 +207,6 @@ def explore(request: Request, args: Chosen):
                 None,
             )
         )
-        series = db.execute(
-            f"""SELECT d::date AS day,{COUNTS.replace("count(*) AS payments", "count(p.id) AS payments")}
-            FROM generate_series(current_date-%(span)s+1,current_date,interval '1 day') d
-            LEFT JOIN payments p ON p.created_at>=d AND p.created_at<d+interval '1 day' AND {scope}
-            GROUP BY d ORDER BY d""",
-            args | {"span": chosen_days or 90},
-        ).fetchall()
         parts = {
             name: db.execute(
                 f"""SELECT {column} AS name,count(*) AS payments,sum(p.captured)::bigint AS captured
@@ -221,7 +220,10 @@ def explore(request: Request, args: Chosen):
                 ("people", "p.payer_email"),
             )
         }
-        return ok({"current": current, "previous": previous, "series": series} | parts)
+        return ok(
+            {"current": current, "previous": previous, "series": by_day(db, args)}
+            | parts
+        )
 
 
 @api.get("/analytics")
@@ -237,7 +239,6 @@ def analytics(
             "m": actor(db, request, "insights:read").mid,
             "currency": currency,
             "days": days,
-            # Minutes ahead of UTC, so hours and weekdays are the reader's own.
             "offset": offset,
         }
         scope = where(args)
@@ -302,9 +303,16 @@ def export(request: Request, args: Chosen):
         rows = db.execute(
             f"""SELECT p.id,p.created_at,p.status,p.currency,p.amount,p.captured,p.refunded,p.method,
             p.instrument->>'type' AS instrument,p.payer_email,p.description,p.decline_code,p.risk_score
-            FROM payments p WHERE {where(args)} ORDER BY p.created_at DESC LIMIT 10000""",
+            FROM payments p WHERE {where(args)} ORDER BY p.created_at DESC LIMIT 10001""",
             args | {"m": who.mid},
         ).fetchall()
+        # A shortened file would look complete, and somebody would do their accounts with it.
+        require(
+            len(rows) <= 10000,
+            "That is more than 10,000 payments. Choose a shorter period.",
+            422,
+            "too_many_rows",
+        )
         audit(db, who, "payments.exported", rows=len(rows))
     out = io.StringIO()
     writer = csv.writer(out)

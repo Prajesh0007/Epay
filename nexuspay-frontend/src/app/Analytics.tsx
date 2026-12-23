@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { CalendarClock, Check, Clock, CreditCard, Hand, Link2, PiggyBank, Repeat, UserPlus, type LucideIcon } from "lucide-react";
 import { Link } from "react-router-dom";
-import { CURRENCIES, behind, money, useLoad } from "../lib/api";
+import { CURRENCIES, behind, clock, money, useLoad } from "../lib/api";
 import type { Day } from "../ui/charts";
 import { Load, Select } from "../ui/kit";
 import { Avatar, Glyph, Meter, Open, kindIcon } from "../ui/pictures";
@@ -108,9 +108,8 @@ const PERIODS = [7, 30, 90];
 export default function Analytics() {
   const [days, setDays] = useState(30);
   const [currency, setCurrency] = useState("INR");
-  const offset = -new Date().getTimezoneOffset();
-  const load = useLoad<Report>(`analytics?currency=${currency}&days=${days}&offset=${offset}`);
-  const daily = useLoad<{ series: Day[] }>(`insights?currency=${currency}&days=${days}`);
+  const load = useLoad<Report>(`analytics?currency=${currency}&days=${days}&offset=${clock()}`);
+  const daily = useLoad<{ series: Day[] }>(`insights?currency=${currency}&days=${days}&offset=${clock()}`);
   const sparks = (pick: (d: Day) => number) => daily.data?.series.slice(-30).map(pick);
   const cash = (n: number) => money(n, currency).replace(/\.00$/, "");
   return (

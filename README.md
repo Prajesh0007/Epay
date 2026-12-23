@@ -144,4 +144,4 @@ GitHub Actions runs all of these, plus dependency audits, on every push to `main
 
 ## Upgrading
 
-Migrations run when the API starts and are applied once. Merchants from the previous version keep their sign-in, API secret, payments and balances, and become the owner of their workspace. Take a backup first. The `prisma` folder describes a retired version and is not used.
+Migrations run when the API starts and are applied once. Merchants from the previous version keep their sign-in, API secret, payments and balances, and become the owner of their workspace. Take a backup first.

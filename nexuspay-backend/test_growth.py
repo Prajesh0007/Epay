@@ -575,3 +575,51 @@ def test_sample_shop(owner, join):
     assert data(owner.get("/api/v1/merchants/me"))["id"] == me["id"]
     data(send(viewer, "account/sample"))
     assert data(viewer.get("/api/v1/merchants/me"))["id"] != me["id"]
+
+
+def test_days_are_the_readers_own(owner):
+    p = data(pay(make_link(owner, reusable=True)))
+    with core.pool.connection() as db:
+        # 20:30 UTC yesterday is 02:00 today in India.
+        row = db.execute(
+            """UPDATE payments SET created_at=((now() AT TIME ZONE 'UTC'+interval '330 minutes')::date
+            +time '02:00'-interval '330 minutes'-interval '1 day') AT TIME ZONE 'UTC'
+            WHERE id=%s RETURNING (created_at AT TIME ZONE 'UTC')::date AS utc,
+            (created_at AT TIME ZONE 'UTC'+interval '330 minutes')::date AS india""",
+            (p["id"],),
+        ).fetchone()
+    assert row["utc"] < row["india"]
+    for path in ("insights", "explore"):
+        for offset, day in ((330, row["india"]), (0, row["utc"])):
+            q = {"currency": "INR", "days": 30, "offset": offset}
+            seen = data(owner.get("/api/v1/" + path, params=q))
+            assert [d["day"] for d in seen["series"] if d["payments"]] == [str(day)]
+            assert len(seen["series"]) == 30
+    listed = lambda day: len(
+        data(owner.get("/api/v1/payments", params={"day": str(day), "offset": 330}))[
+            "items"
+        ]
+    )
+    assert (listed(row["india"]), listed(row["utc"])) == (1, 0)
+
+
+def test_a_payout_empties_what_is_ready(owner):
+    link = make_link(owner, reusable=True)
+    kept, returned = data(pay(link)), data(pay(link))
+    data(send(owner, f"payments/{returned['id']}/refund"))
+    with core.pool.connection() as db:
+        db.execute(
+            "UPDATE payments SET captured_at=now()-interval '3 days' WHERE captured>0"
+        )
+    ready = lambda: data(owner.get("/api/v1/payments", params={"kind": "cleared"}))[
+        "items"
+    ]
+    assert [p["id"] for p in ready()] == [kept["id"]]
+    batch = data(send(owner, "merchants/settlements/trigger"))[0]
+    assert ready() == []
+    # A link to one record works however long the list is.
+    found = data(owner.get("/api/v1/merchants/settlements", params={"id": batch["id"]}))
+    assert [s["id"] for s in found] == [batch["id"]]
+    for path in ("merchants/settlements", "coupons", "subscriptions"):
+        assert data(owner.get("/api/v1/" + path, params={"id": str(uuid4())})) == []
+    assert data(owner.get("/api/v1/disputes", params={"id": "dp_none"})) == []

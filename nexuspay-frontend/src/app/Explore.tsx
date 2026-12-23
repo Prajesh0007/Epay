@@ -27,7 +27,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
-import { CURRENCIES, behind, money, useLoad, type Page, type Payment } from "../lib/api";
+import { CURRENCIES, behind, clock, money, useLoad, type Page, type Payment } from "../lib/api";
 import { Bars, DayBars } from "../ui/charts";
 import { Empty, Load, Pager, Select, Serial, Table, stateName } from "../ui/kit";
 import { Tile, kindIcon } from "../ui/pictures";
@@ -163,7 +163,6 @@ export default function Explore() {
     ...Object.fromEntries(chosen),
     currency,
     days,
-    offset: params.get("hour") || params.get("weekday") ? -new Date().getTimezoneOffset() : undefined,
   };
   function change(name: string, value?: string) {
     const next = new URLSearchParams(params);
@@ -209,7 +208,7 @@ type Filter = Record<string, string | number | undefined>;
 export function Behind({ filter, metric, metricName, parts, children }: { filter: Filter; metric?: Metric; metricName?: string; parts?: boolean; children?: ReactNode }) {
   const currency = String(filter.currency);
   const days = Number(filter.days) || 0;
-  const query = (more: Filter = {}) => behind({ ...filter, ...more }).split("?")[1];
+  const query = (more: Filter = {}) => behind({ ...filter, ...more, offset: clock() }).split("?")[1];
   // The headline needs every payment: a refund rate cannot be worked out from refunded payments alone.
   const whole = useLoad<Report>("explore?" + query());
   const kind = metric?.kind && !filter.kind ? metric.kind : undefined;

@@ -13,7 +13,7 @@
       "functions": {
         "main.py": {
           "maxDuration": 60,
-          "excludeFiles": "{test_*.py,conftest.py,kubernetes/**,prisma/**}"
+          "excludeFiles": "{test_*.py,conftest.py,kubernetes/**}"
         }
       }
     }

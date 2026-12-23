@@ -333,7 +333,8 @@ async def screen(req, call_next):
         if path.startswith("/api/") and path not in ("/api/docs", "/api/openapi.json"):
             await run_in_threadpool(initialize)
             auth = path.rstrip("/").endswith(AUTH_PATHS)
-            maximum = 10 if auth else 180
+            # A whole office can share one address.
+            maximum = 10 if auth else 900
             if not await run_in_threadpool(
                 limit, ("auth:" if auth else "api:") + str(ip), maximum
             ):
@@ -537,7 +538,7 @@ def actor(db, req, permission=None, sudo=False, allow_locked=False):
             locked=row["locked"],
         )
     require(
-        limit("merchant:" + str(who.mid), 300),
+        limit("merchant:" + str(who.mid), 1500),
         "Merchant request limit reached",
         429,
         "rate_limited",

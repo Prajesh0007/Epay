@@ -159,7 +159,7 @@ def open_everything(page, origin):
         page.goto(address)
         page.locator("h1").first.wait_for(timeout=15000)
         expect(page.locator("main .loading")).to_have_count(0, timeout=15000)
-        if page.get_by_text("request limit reached").count():
+        if page.get_by_text(re.compile("Too many requests|limit reached")).count():
             # This walk is faster than a person, so it can reach the limit for each minute.
             page.wait_for_timeout(61000)
             page.reload()

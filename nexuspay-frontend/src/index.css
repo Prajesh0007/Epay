@@ -1610,19 +1610,6 @@ kbd {
   grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
   gap: clamp(1.1rem, 2vw, 1.75rem);
 }
-.figures {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem 2.6rem;
-}
-.figures dt {
-  color: var(--soft);
-}
-.figures dd {
-  font-size: 1.6rem;
-  font-weight: 700;
-  letter-spacing: -0.03em;
-}
 .sum {
   font-size: clamp(2.6rem, 1.8rem + 3vw, 4.4rem);
 }

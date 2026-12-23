@@ -16,7 +16,7 @@ import {
   Undo2,
   UserPlus,
 } from "lucide-react";
-import { CURRENCIES, api, behind, money, useLoad, type Page, type Payment } from "../lib/api";
+import { CURRENCIES, api, behind, clock, money, useLoad, type Page, type Payment } from "../lib/api";
 import { Bars, GhostChart, Trend, type Day } from "../ui/charts";
 import { Action, Button, Load, Select, Serial, Table } from "../ui/kit";
 import { Glyph, Meter, Tile, kindIcon } from "../ui/pictures";
@@ -64,7 +64,7 @@ export default function Home() {
   const recent = useLoad<Page<Payment>>("payments?limit=5");
   // Start with the currency of the newest payment until someone picks another.
   const currency = picked || recent.data?.items[0]?.currency || "INR";
-  const load = useLoad<Insights>(recent.data || recent.error ? `insights?currency=${currency}&days=${days}` : null);
+  const load = useLoad<Insights>(recent.data || recent.error ? `insights?currency=${currency}&days=${days}&offset=${clock()}` : null);
   const go = useNavigate();
   const to = (more: Parameters<typeof behind>[0]) => behind({ days, currency, ...more });
   const hasSample = me.workspaces.some((w) => w.business_name.endsWith("(sample)"));

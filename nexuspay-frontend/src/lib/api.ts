@@ -146,6 +146,9 @@ export type Customer = {
 export const behind = (filter: Record<string, string | number | undefined | null>) =>
   "/explore?" + new URLSearchParams(Object.entries(filter).flatMap(([k, v]) => (v === undefined || v === null || v === "" ? [] : [[k, String(v)]])));
 
+/** Minutes ahead of UTC, so the server cuts days where the reader does. */
+export const clock = () => -new Date().getTimezoneOffset();
+
 export const CURRENCIES = ["INR", "USD", "EUR", "GBP"];
 export const money = (minor: number, currency: string) =>
   new Intl.NumberFormat(currency === "INR" ? "en-IN" : "en-US", { style: "currency", currency }).format(minor / 100);
