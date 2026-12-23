@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { CircleCheck, Circle, Plus } from "lucide-react";
 import { CURRENCIES, money, useLoad, type Page, type Payment } from "../lib/api";
@@ -43,17 +43,9 @@ export default function Home() {
   const currency = picked || recent.data?.items[0]?.currency || "INR";
   const load = useLoad<Insights>(recent.data || recent.error ? `insights?currency=${currency}&days=${days}` : null);
   const empty = recent.data && !recent.data.items.length;
-  // The scene shows 30 columns at most, so longer periods are grouped.
-  const columns = useMemo(() => {
-    const series = load.data?.series ?? [];
-    const size = Math.max(1, Math.ceil(series.length / 30));
-    return Array.from({ length: 30 }, (_, i) =>
-      series.slice(i * size, (i + 1) * size).reduce((sum, d) => sum + d.captured, 0),
-    );
-  }, [load.data]);
   return (
     <>
-      <Head title="Overview" values={columns}>
+      <Head title="Overview" total={money(load.data?.current.captured ?? 0, currency)}>
         <div className="row">
           {can("payments:write") && (
             <Button tone="primary" onClick={() => setCreating(true)}>

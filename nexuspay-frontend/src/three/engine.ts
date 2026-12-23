@@ -13,12 +13,12 @@ import {
   type Material,
   type Texture,
 } from "three";
-import { card, coin, makers, paidSeal, skyline, terminal, vault, type ObjectName } from "./objects";
-import { turned, wire } from "./parts";
+import { card, coin, makers, paidSeal, terminal, vault, type ObjectName } from "./objects";
+import { cut, plate, turned, wire } from "./parts";
 import { INK, materials, silk, studio, TURN, type CardFace } from "./studio";
 
 export type { CardFace, ObjectName };
-export type StageMode = "hero" | "story" | "auth" | "card" | "fan" | "vault" | "object" | "skyline";
+export type StageMode = "hero" | "story" | "auth" | "card" | "fan" | "vault" | "object" | "counter";
 export type StageLook = {
   night: boolean;
   /** Dunes of silk along the bottom of the scene. */
@@ -33,8 +33,10 @@ export type StageLook = {
   pick?: number;
   /** What to show when the mode is "object". */
   object?: ObjectName;
-  /** Column heights for "skyline", or how far the door stands open for each choice in "vault". */
+  /** How far the door stands open for each choice in "vault". */
   values?: number[];
+  /** The amount on the terminal's screen in "counter". */
+  total?: string;
 };
 export type StageOptions = StageLook & {
   width: number;
@@ -55,7 +57,7 @@ export type Stage = {
   setNight(on: boolean): void;
   setCards(faces: CardFace[]): void;
   setPick(index: number): void;
-  setValues(values: number[]): void;
+  setTotal(amount: string): void;
   setObject(name: ObjectName): void;
   dispose(): void;
 };
@@ -74,7 +76,7 @@ const ROOM: Record<StageMode, [number, number]> = {
   fan: [2.75, 2.05],
   vault: [2.5, 1.75],
   object: [1.35, 1.4],
-  skyline: [2.75, 1.45],
+  counter: [3.3, 1.72],
 };
 const ZOOM = Math.tan((15 * Math.PI) / 180);
 
@@ -105,7 +107,15 @@ export function mount(canvas: OffscreenCanvas, mode: StageMode, options: StageOp
   const lights = studio(renderer);
   scene.environment = lights.texture;
   const lamp = new DirectionalLight("#ffffff", 1.4);
-  lamp.position.set(-3, 5, 6);
+  lamp.position.set(-3, 6, 5);
+  // Soft shadows, so things rest on each other instead of floating in front of one another.
+  renderer.shadowMap.enabled = true;
+  lamp.castShadow = true;
+  lamp.shadow.mapSize.set(1024, 1024);
+  lamp.shadow.radius = 5;
+  lamp.shadow.bias = -0.0004;
+  lamp.shadow.normalBias = 0.025;
+  Object.assign(lamp.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 18 });
   scene.add(lamp);
   const world = new Group();
   scene.add(world);
@@ -131,7 +141,7 @@ export function mount(canvas: OffscreenCanvas, mode: StageMode, options: StageOp
 
   let arrange = () => {};
   let printCard = (_: CardFace) => {};
-  let setValues = (_: number[]) => {};
+  let setTotal = (_: string) => {};
   let show = (_: ObjectName) => {};
   const faces = options.cards?.length ? options.cards : [{ brand: "RuPay", number: "4829 1036 7750 2499" }];
 
@@ -141,6 +151,7 @@ export function mount(canvas: OffscreenCanvas, mode: StageMode, options: StageOp
     const set = list.map(([material, r, x, y, z]) => {
       const one = new Mesh(ball, material);
       one.scale.setScalar(r);
+      one.castShadow = true;
       world.add(one);
       return { one, x, y, z };
     });
@@ -215,7 +226,7 @@ export function mount(canvas: OffscreenCanvas, mode: StageMode, options: StageOp
       drift();
     };
   } else if (mode === "story") {
-    const till = terminal(paint, false);
+    const till = terminal(paint);
     const pay = card(paint, faces[0]);
     const jar = new Group();
     const wall = new Mesh(
@@ -226,7 +237,7 @@ export function mount(canvas: OffscreenCanvas, mode: StageMode, options: StageOp
     const lip = new Mesh(turned([[0.66, 0.84], [0.76, 0.86], [0.78, 0.93], [0.7, 0.96], [0.66, 0.92]], 64), paint.white);
     jar.add(wall, lip);
     const coins = [paint.cobalt, paint.white, paint.mist, paint.cobalt, paint.coral].map((m) => coin(paint, "₹", 0.4, m));
-    world.add(till, pay.group, jar, ...coins);
+    world.add(till.group, pay.group, jar, ...coins);
     const drift = balls([
       [paint.steel, 0.22, -2.1, 1.35, -0.6],
       [paint.white, 0.14, 2.05, 1.2, 0.2],
@@ -239,9 +250,9 @@ export function mount(canvas: OffscreenCanvas, mode: StageMode, options: StageOp
       const lift = ease(clamp(s));
       const back = ease(clamp(s - 1));
       const close = ease(clamp(s - 2));
-      till.scale.setScalar(mix(1.05, 0.78, lift));
-      till.position.set(mix(0.25, -1.15, lift), mix(-0.25, -0.05, lift) + float(0.6, 0.03), mix(0, -0.9, lift));
-      till.rotation.set(-0.42 + eased.y * 0.12, mix(-0.42, 0.42, lift) + eased.x * 0.2, mix(0.08, -0.05, lift));
+      till.group.scale.setScalar(mix(1.05, 0.78, lift));
+      till.group.position.set(mix(0.25, -1.15, lift), mix(-0.25, -0.05, lift) + float(0.6, 0.03), mix(0, -0.9, lift));
+      till.group.rotation.set(-0.42 + eased.y * 0.12, mix(-0.42, 0.42, lift) + eased.x * 0.2, mix(0.08, -0.05, lift));
       const tap = (1 - lift) * Math.max(0, Math.sin(time * 1.5)) * 0.16;
       pay.group.scale.setScalar(mix(0.68, 0.6, lift));
       pay.group.position.set(mix(-0.75, -0.85, lift) + tap, mix(0.95, 1.28, lift) - tap * 0.6 + float(), mix(1.25, 0.4, lift));
@@ -318,15 +329,53 @@ export function mount(canvas: OffscreenCanvas, mode: StageMode, options: StageOp
       safe.group.position.set(-0.55, 0.12 + float(0.6, 0.03), 0);
       safe.group.rotation.set(0.1 + eased.y * 0.12, -0.26 + eased.x * 0.24, 0);
     };
-  } else if (mode === "skyline") {
-    const city = skyline(paint, options.values?.length || 30);
-    world.add(city.group);
-    city.set(options.values ?? []);
-    setValues = city.set;
+  } else if (mode === "counter") {
+    // A shop counter: a card is tapped, the receipt prints and a coin lands. Then it starts again.
+    const top = new Mesh(cut(plate(5.9, 2.5, 0.7), 0.16, 0.05).rotateX(-Math.PI / 2), paint.white);
+    top.position.y = -1.36;
+    top.receiveShadow = true;
+    const till = terminal(paint);
+    till.group.scale.setScalar(0.76);
+    till.group.position.set(0.1, -0.25, -0.15);
+    till.group.rotation.set(-0.3, -0.12, 0);
+    const phone = makers.phone(paint);
+    phone.group.scale.setScalar(0.68);
+    phone.group.position.set(-2.38, -0.42, 0.05);
+    phone.group.rotation.set(-0.14, 0.4, 0);
+    const pay = card(paint, faces[0]);
+    pay.group.scale.setScalar(0.47);
+    world.add(top, till.group, phone.group, pay.group);
+    const pile = (x: number, z: number, count: number) =>
+      Array.from({ length: count }, (_, i) => {
+        const one = coin(paint, "₹", 0.42, [paint.cobalt, paint.white, paint.mist][i % 3]);
+        one.rotation.x = -Math.PI / 2;
+        one.position.set(x + Math.sin(i * 2.3) * 0.03, -1.18 + i * 0.122, z);
+        world.add(one);
+        return one;
+      });
+    pile(2.3, -0.2, 4);
+    const falling = pile(1.42, 0.2, 7)[6];
+    const rest = falling.position.y;
+    const drift = balls([
+      [paint.steel, 0.2, 2.5, 0.8, -0.5],
+      [paint.cobalt, 0.13, -2.95, 0.95, -0.3],
+    ]);
+    setTotal = (amount) => till.show("Received", amount);
+    setTotal(options.total ?? "₹0.00");
     arrange = () => {
-      city.grow(still ? 1 : pull * 0.45);
-      city.group.position.y = -0.1;
-      city.group.rotation.set(0.24 + eased.y * 0.08, -0.4 + eased.x * 0.3 + float(0.3, 0.06), 0);
+      const t = time % 7;
+      const span = (from: number, long: number) => ease(clamp((t - from) / long));
+      const reset = span(6, 0.9);
+      const near = span(0.2, 1) * (1 - span(1.7, 1.2));
+      pay.group.position.set(mix(-0.9, -0.12, near), mix(0.86, 0.5, near) + float(0.9, 0.03), mix(0.75, 0.62, near));
+      pay.group.rotation.set(mix(-0.3, -0.5, near) + eased.y * 0.12, mix(0.42, 0.06, near) + eased.x * 0.16, mix(0.24, 0.06, near));
+      till.print(span(1.5, 1.2) * (1 - reset));
+      const landed = clamp((t - 2.7) / 0.6) ** 2 * (1 - reset);
+      falling.position.y = mix(rest + 1.35, rest, landed) + (1 - landed) * float(1.6, 0.05);
+      falling.rotation.set(mix(-0.2, -Math.PI / 2, landed), (1 - landed) * time * 1.4, 0);
+      phone.move?.(time);
+      drift();
+      world.rotation.set(0.2 + eased.y * 0.05, -0.24 + eased.x * 0.14, 0);
     };
   } else {
     const holder = new Group();
@@ -379,8 +428,8 @@ export function mount(canvas: OffscreenCanvas, mode: StageMode, options: StageOp
 
   function theme(value: number) {
     renderer.toneMappingExposure = mix(1.05, 0.9, value);
-    scene.environmentIntensity = mix(0.85, 0.62, value);
-    lamp.intensity = mix(1.7, 1.2, value);
+    scene.environmentIntensity = mix(0.76, 0.56, value);
+    lamp.intensity = mix(2.3, 1.7, value);
     if (dunes) dunes.material.uniforms.night.value = value;
   }
 
@@ -472,8 +521,8 @@ export function mount(canvas: OffscreenCanvas, mode: StageMode, options: StageOp
       pick = index;
       wake();
     },
-    setValues(values) {
-      setValues(values);
+    setTotal(amount) {
+      setTotal(amount);
       wake();
     },
     setObject(name) {

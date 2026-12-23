@@ -40,6 +40,7 @@ export type ObjectName =
 const add = (to: Group, shape: BufferGeometry, material: Material | Material[], x = 0, y = 0, z = 0) => {
   const mesh = new Mesh(shape, material);
   mesh.position.set(x, y, z);
+  mesh.castShadow = mesh.receiveShadow = true;
   to.add(mesh);
   return mesh;
 };
@@ -142,25 +143,31 @@ function paper(m: Materials, map: Texture, w: number, h: number, curl: number, t
 }
 
 /** The machine on a shop counter that a customer taps a card on. */
-export function terminal(m: Materials, receipt = true) {
+export function terminal(m: Materials) {
   const group = new Group();
   const profile = plate(1.6, 2.8, 0.26);
   add(group, cut(profile, 0.34, 0.07), m.white);
   add(group, cut(plate(1.5, 2.7, 0.22), 0.02, 0.01), m.mist, 0, 0, 0.246);
   add(group, cut(plate(1.36, 1.24, 0.12), 0.05, 0.02), m.night, 0, 0.6, 0.27);
-  add(group, facing(plate(1.26, 1.1, 0.08), 1.26, 1.1), printed(screen(), 0.55), 0, 0.6, 0.318);
+  const glass = printed(screen("Amount", "₹2,500"), 0.55);
+  add(group, facing(plate(1.26, 1.1, 0.08), 1.26, 1.1), glass, 0, 0.6, 0.318);
   const button = cut(plate(0.36, 0.19, 0.06), 0.05, 0.018, 6);
   for (let i = 0; i < 12; i++)
     add(group, button, i === 11 ? m.cobalt : i === 9 ? m.night : m.white, ((i % 3) - 1) * 0.44, -0.3 - Math.floor(i / 3) * 0.27, 0.29);
   add(group, new CylinderGeometry(0.05, 0.05, 1.3, 24).rotateZ(Math.PI / 2), m.night, 0, 1.36, 0.1);
-  if (receipt) {
-    const roll = paper(m, slip("Paid"), 1.06, 1.5, 0.16, 12);
-    roll.rotation.set(0.32, 0, Math.PI);
-    roll.scale.x = -1;
-    roll.position.set(0, 2.02, -0.12);
-    group.add(roll);
-  }
-  return group;
+  // The receipt waits behind the terminal and slides up when it prints.
+  const roll = paper(m, slip("Paid"), 1.06, 1.9, 0.08);
+  roll.position.set(0, 0.35, -0.24);
+  group.add(roll);
+  return {
+    group,
+    /** From 0, out of sight, to 1, fully printed. */
+    print: (amount: number) => (roll.position.y = 0.35 + amount * 1.3),
+    show(title: string, amount: string) {
+      glass.map?.dispose();
+      glass.map = glass.emissiveMap = screen(title, amount);
+    },
+  };
 }
 
 /** A round-doored safe. `open` goes from 0, shut and bolted, to 1, wide open. */
@@ -225,9 +232,10 @@ export const makers: Record<ObjectName, (m: Materials) => Made> = {
   terminal(m) {
     const group = new Group();
     const till = terminal(m);
-    till.scale.setScalar(0.66);
-    till.position.y = -0.34;
-    group.add(till);
+    till.print(0.85);
+    till.group.scale.setScalar(0.66);
+    till.group.position.y = -0.34;
+    group.add(till.group);
     return { group };
   },
   phone(m) {
@@ -461,29 +469,3 @@ export const makers: Record<ObjectName, (m: Materials) => Made> = {
     return { group, move: (t) => set(0.32 + Math.sin(t * 0.5) * 0.1) };
   },
 };
-
-/** Columns whose heights follow real daily totals. The best day stands out in the darkest color. */
-export function skyline(m: Materials, count: number) {
-  const group = new Group();
-  const gap = 4.8 / count;
-  const block = cut(plate(gap * 0.68, 1, gap * 0.12), 0.34, 0.012, 5).translate(0, 0.5, 0);
-  const columns = Array.from({ length: count }, (_, i) => add(group, block, m.cobalt, (i - (count - 1) / 2) * gap, -0.85, 0));
-  add(group, cut(plate(5.3, 0.9, 0.16), 0.05, 0.02).rotateX(-Math.PI / 2), m.white, 0, -0.9, 0);
-  let heights: number[] = columns.map(() => 0.02);
-  const now = [...heights];
-  return {
-    group,
-    set(values: number[]) {
-      const most = Math.max(...values, 1);
-      heights = columns.map((_, i) => 0.03 + ((values[i] ?? 0) / most) * 1.75);
-      const best = values.some(Boolean) ? values.indexOf(most) : -1;
-      columns.forEach((c, i) => (c.material = i === best ? m.night : m.cobalt));
-    },
-    grow(pull: number) {
-      columns.forEach((c, i) => {
-        now[i] += (heights[i] - now[i]) * pull;
-        c.scale.y = now[i];
-      });
-    },
-  };
-}

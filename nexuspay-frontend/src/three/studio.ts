@@ -308,17 +308,20 @@ export const slip = (title: string) =>
     code(c, 140, 570, 200, INK.night);
   });
 /** The screen of the card terminal. */
-export const screen = () =>
+export const screen = (title: string, amount: string) =>
   drawing(640, 560, (c) => {
     c.fillStyle = "#0b0d2e";
     c.fillRect(0, 0, 640, 560);
     c.textAlign = "center";
     c.fillStyle = "#aab4f5";
     c.font = `560 38px ${FONT}`;
-    c.fillText("Amount", 320, 116);
+    c.fillText(title, 320, 116);
     c.fillStyle = "#ffffff";
     c.font = `740 112px ${FONT}`;
-    c.fillText("₹2,500", 320, 238);
+    // Long amounts shrink to stay on the screen.
+    const fit = Math.min(1, 560 / c.measureText(amount).width);
+    c.font = `740 ${112 * fit}px ${FONT}`;
+    c.fillText(amount, 320, 238);
     c.fillStyle = INK.cobalt;
     c.beginPath();
     c.roundRect(150, 330, 340, 128, 64);

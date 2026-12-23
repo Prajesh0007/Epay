@@ -65,7 +65,7 @@ export default function Stage({
     // Without a graphics processor, blurring glass is as slow as 3D, so both are switched off.
     if (state === "flat") document.documentElement.dataset.plain = "";
   }, [state]);
-  const { cards, pick = 0, values, object } = look;
+  const { cards, pick = 0, total, object } = look;
   const latest = useRef({ night, progress, ...look });
   latest.current = { night, progress, ...look };
 
@@ -128,8 +128,8 @@ export default function Stage({
     if (cards) engine.current?.send({ call: "setCards", args: [cards] });
   }, [cards]);
   useEffect(() => {
-    if (values && mode === "skyline") engine.current?.send({ call: "setValues", args: [values] });
-  }, [values, mode]);
+    if (total) engine.current?.send({ call: "setTotal", args: [total] });
+  }, [total]);
 
   return (
     <div ref={box} className={`stage ${className}`} data-state={state} aria-hidden="true">

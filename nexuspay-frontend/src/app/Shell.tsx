@@ -86,31 +86,31 @@ export function Head({
   children,
   object,
   card,
-  values,
+  total,
 }: {
   title: ReactNode;
   children?: ReactNode;
-  /** What stands beside the heading: an object, a payment card, or columns for daily totals. */
+  /** What stands beside the heading: an object, a payment card, or a shop counter showing a total. */
   object?: ObjectName;
   card?: CardFace;
-  values?: number[];
+  total?: string;
 }) {
   const cards = useMemo(() => card && [card], [card]);
   useEffect(() => {
     if (typeof title === "string") document.title = `${title} | NexusPay`;
   }, [title]);
   return (
-    <div className="head panel">
+    <div className={total ? "head tall panel" : "head panel"}>
       <div>
         <h1>{title}</h1>
         {children}
       </div>
       <Stage
-        mode={values ? "skyline" : cards ? "card" : "object"}
+        mode={total ? "counter" : cards ? "card" : "object"}
         object={object}
         cards={cards}
-        values={values}
-        side={0.52}
+        total={total}
+        side={total ? 0.44 : 0.52}
         clear={0.3}
         silk
       />

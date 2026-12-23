@@ -1549,6 +1549,9 @@ kbd {
   align-content: center;
   min-height: 15rem;
 }
+.head.tall {
+  min-height: 22rem;
+}
 .head > div:first-child {
   display: grid;
   gap: 0.9rem;
@@ -1711,8 +1714,14 @@ kbd {
     width: 100%;
     padding: 1.2rem;
   }
+  .head.tall {
+    min-height: 28rem;
+  }
   .panel.head > .stage {
     inset: 0 0 7.5rem;
+  }
+  .panel.head.tall > .stage {
+    bottom: 11.5rem;
   }
   .items > div {
     grid-template-columns: minmax(0, 1fr) 6.5rem;
