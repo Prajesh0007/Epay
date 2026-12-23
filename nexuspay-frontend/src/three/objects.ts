@@ -104,12 +104,25 @@ export function card(m: Materials, face: CardFace, frosted = false) {
   return { group, print };
 }
 
+/** Drawing a coin's face is slow, so coins of the same material and sign share one. */
+const faces = new WeakMap<Material, Map<string, MeshPhysicalMaterial>>();
+function stamp(material: MeshPhysicalMaterial, mark: string) {
+  const known = faces.get(material) ?? new Map<string, MeshPhysicalMaterial>();
+  faces.set(material, known);
+  let face = known.get(mark);
+  if (!face) {
+    face = material.clone();
+    face.bumpMap = struck(mark);
+    face.bumpScale = 7;
+    known.set(mark, face);
+  }
+  return face;
+}
+
 /** A milled coin with its currency sign struck into both faces. */
 export function coin(m: Materials, mark: string, r = 0.42, material: MeshPhysicalMaterial = m.cobalt) {
   const group = new Group();
-  const stamped = material.clone();
-  stamped.bumpMap = struck(mark);
-  stamped.bumpScale = 7;
+  const stamped = stamp(material, mark);
   add(group, cut(wheel(84, r, { spokes: 0, hub: 0.001, tooth: r * 0.022 }), r * 0.2, r * 0.035), material);
   const face = new CircleGeometry(r * 0.985, 72);
   add(group, face, stamped, 0, 0, r * 0.137);
