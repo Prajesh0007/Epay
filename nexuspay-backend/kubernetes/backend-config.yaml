@@ -5,4 +5,4 @@ metadata:
 data:
   REDIS_URL: "redis://redis:6379"
   PUBLIC_ORIGIN: "http://localhost"
-# Provision backend-secrets separately. DATABASE_URL is required.
+# Provision backend-secrets separately. DATABASE_URL and ENCRYPTION_KEY (32+ random characters) are required.

@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [ "main" ]
 
+permissions:
+  contents: read
+
 jobs:
   test-backend:
     name: Backend Lint & Test
@@ -23,19 +26,31 @@ jobs:
         ports: ["6379:6379"]
     env:
       DATABASE_URL: postgresql://postgres:local-ci@localhost:5432/gateway_test
-      REDIS_URL: redis://localhost:6379/10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install -r nexuspay-backend/requirements.txt pytest
-      - run: python -m pytest -q
+      - run: python -m pip install -r nexuspay-backend/requirements.txt pytest ruff pip-audit
+      - run: ruff check nexuspay-backend
+      - run: pip-audit -r nexuspay-backend/requirements.txt
+      - name: Test with Redis limits
+        run: python -m pytest -q
+        working-directory: nexuspay-backend
+        env:
+          REDIS_URL: redis://localhost:6379/10
+      - name: Test with PostgreSQL limits
+        run: python -m pytest -q
         working-directory: nexuspay-backend
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm ci && npm run build
+      - name: Check the SDK against a running gateway
+        run: |
+          (cd ../nexuspay-backend && python -m uvicorn main:app --port 4100 --no-proxy-headers &)
+          npm ci && npm audit --audit-level=high && npm run build
+          curl --retry 20 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:4100/health
+          node smoke.mjs
         working-directory: nexuspay-sdk
 
   test-frontend:
@@ -57,6 +72,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Check dependencies for known vulnerabilities
+        run: npm audit --audit-level=high
+
       - name: Run linter
         run: npm run lint
 
@@ -65,3 +83,22 @@ jobs:
 
       - name: Build TypeScript & Vite
         run: npm run build
+
+  test-system:
+    name: Whole System in a Browser
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Start every container
+        run: |
+          echo "POSTGRES_PASSWORD=$(openssl rand -hex 32)" > .env
+          docker compose up --build --wait
+      - run: python -m pip install playwright && python -m playwright install --with-deps chromium
+      - run: python nexuspay-frontend/smoke.py
+      - name: Compare the ledger with the payments
+        run: docker compose exec -T backend python reconcile.py
+      - if: failure()
+        run: docker compose logs --tail 100

@@ -1,33 +1,216 @@
-import { render, screen, cleanup } from "@testing-library/react";
-import { afterEach, describe, it, expect } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
+import { api, minor, money, onReauth } from "../lib/api";
 
+type Call = { path: string; key?: string; body?: Record<string, unknown> };
+let calls: Call[] = [];
+
+/** Answers requests from a table of paths. An Error stands for a dropped connection. */
+function serve(answers: Record<string, unknown[]>) {
+  calls = [];
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    const path = url.replace("/api/v1/", "");
+    calls.push({
+      path,
+      key: (init?.headers as Record<string, string>)?.["Idempotency-Key"],
+      body: init?.body ? JSON.parse(String(init.body)) : undefined,
+    });
+    const queue = answers[path];
+    const answer = queue && (queue.length > 1 ? queue.shift() : queue[0]);
+    if (answer instanceof Error) throw answer;
+    const refused = answer as { status?: number; reason?: string } | undefined;
+    const status = answer === undefined ? 404 : typeof refused?.status === "number" ? refused.status : 200;
+    const body =
+      status === 200
+        ? { success: true, data: answer }
+        : { success: false, error: { description: `Refused ${path}`, reason: refused?.reason } };
+    return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  });
+}
+function open(path: string) {
+  history.replaceState({}, "", path);
+  render(<App />);
+}
+
+beforeEach(() => serve({}));
 afterEach(() => {
   cleanup();
+  onReauth(null);
+  vi.unstubAllGlobals();
   history.replaceState({}, "", "/");
 });
-describe("NexusPay", () => {
-  it("renders payment navigation without browser animation APIs", () => {
-    render(<App />);
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      "Paymentsin motion.",
-    );
-    expect(screen.getByText("Start building")).toHaveAttribute(
-      "href",
-      "/register",
-    );
-    expect(screen.getByText("Explore API")).toHaveAttribute(
-      "href",
-      "#developers",
-    );
+
+describe("public pages", () => {
+  it("shows the landing page without WebGL or animation support", () => {
+    open("/");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Payments you can hold up to the light");
+    expect(screen.getByText("Start building")).toHaveAttribute("href", "/register");
+    expect(screen.getByText("Explore API")).toHaveAttribute("href", "#developers");
   });
+
   it("requires a long password for registration", async () => {
-    history.replaceState({}, "", "/register");
-    render(<App />);
-    expect(await screen.findByLabelText("Password")).toHaveAttribute(
-      "minlength",
-      "12",
-    );
+    open("/register");
+    expect(await screen.findByLabelText("Password")).toHaveAttribute("minlength", "12");
     expect(screen.getByLabelText("Email")).toBeRequired();
+  });
+
+  it("asks for the second step only when the server wants it", async () => {
+    serve({ "merchants/login": [{ status: 401, reason: "otp_required" }] });
+    open("/login");
+    fireEvent.change(await screen.findByLabelText("Email"), { target: { value: "a@example.org" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "long enough words" } });
+    expect(screen.queryByLabelText("Authenticator code")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByLabelText("Authenticator code")).toBeRequired();
+  });
+
+  it.each(["//evil.example", "/\\evil.example", "/\t/evil.example", "/.//evil.example", "https://evil.example", "javascript:alert(1)"])(
+    "does not follow %s after sign-in",
+    async (next) => {
+      serve({ "merchants/login": [{ id: "m" }], "merchants/me": [{ status: 500 }] });
+      open("/login?next=" + encodeURIComponent(next));
+      fireEvent.change(await screen.findByLabelText("Email"), { target: { value: "a@example.org" } });
+      fireEvent.change(screen.getByLabelText("Password"), { target: { value: "long enough words" } });
+      fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+      await waitFor(() => expect(location.pathname).toBe("/dashboard"));
+      expect(location.hostname).toBe("localhost");
+    },
+  );
+
+  it("clears an invitation token from the address bar", async () => {
+    serve({
+      "public/invites/lookup": [{ email: "a@example.org", role: "viewer", business_name: "Loom", has_account: false }],
+    });
+    open("/invite#" + "t".repeat(43));
+    expect(await screen.findByRole("heading", { name: "Join Loom" })).toBeInTheDocument();
+    expect(location.hash).toBe("");
+    expect(calls[0].body).toEqual({ token: "t".repeat(43) });
+  });
+});
+
+const BILL = {
+  kind: "link",
+  title: "Handwoven stole",
+  description: "",
+  amount: 250000,
+  currency: "INR",
+  items: [],
+  reference: null,
+  status: "ACTIVE",
+  due: null,
+  business_name: "Loom",
+  support_email: null,
+  brand_color: "#0b5c4c",
+  test_code: "123456",
+  instruments: {
+    card_visa: { type: "card", brand: "Visa", last4: "4242" },
+    card_3ds: { type: "card", brand: "Visa", last4: "3220" },
+  },
+};
+
+describe("checkout", () => {
+  it("retries a dropped payment with the same key, so it is charged once", async () => {
+    const paid = { id: "p1", status: "CAPTURED", amount: 250000, currency: "INR", return_url: null };
+    serve({ "public/checkout/abc": [BILL], "public/checkout/abc/pay": [new Error("offline"), paid] });
+    open("/pay/abc");
+    fireEvent.change(await screen.findByLabelText("Email for the receipt"), { target: { value: "b@example.org" } });
+    const pay = screen.getByRole("button", { name: /^Pay/ });
+    fireEvent.click(pay);
+    expect(await screen.findByRole("alert")).toHaveTextContent("offline");
+    fireEvent.click(pay);
+    expect(await screen.findByRole("heading", { name: "Payment received" })).toBeInTheDocument();
+    const tries = calls.filter((c) => c.path.endsWith("/pay"));
+    expect(tries).toHaveLength(2);
+    expect(tries[0].key).toBe(tries[1].key);
+  });
+
+  it("uses a new key when the details change", async () => {
+    const failed = { id: "p1", status: "FAILED", message: "The card was declined.", amount: 1, currency: "INR", return_url: null };
+    serve({ "public/checkout/abc": [BILL], "public/checkout/abc/pay": [new Error("offline"), failed] });
+    open("/pay/abc");
+    const email = await screen.findByLabelText("Email for the receipt");
+    fireEvent.change(email, { target: { value: "b@example.org" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Pay/ }));
+    await screen.findByRole("alert");
+    fireEvent.change(email, { target: { value: "c@example.org" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Pay/ }));
+    expect(await screen.findByText("The card was declined.")).toBeInTheDocument();
+    const tries = calls.filter((c) => c.path.endsWith("/pay"));
+    expect(tries[0].key).not.toBe(tries[1].key);
+  });
+
+  it("never offers a field for a card number", async () => {
+    serve({ "public/checkout/abc": [BILL] });
+    open("/pay/abc");
+    await screen.findByLabelText("Email for the receipt");
+    const names = [...document.querySelectorAll("input")].map((i) => i.name);
+    expect(new Set(names)).toEqual(new Set(["email", "name", "instrument"]));
+  });
+});
+
+const ME = {
+  id: "m1",
+  business_name: "Loom",
+  email: "o@example.org",
+  support_email: null,
+  brand_color: "#0b5c4c",
+  auto_capture: true,
+  role: "viewer",
+  permissions: ["payments:read", "customers:read", "links:read", "insights:read"],
+  stripe: false,
+  user_id: "u1",
+  user_name: "Asha",
+  user_email: "o@example.org",
+  two_factor: false,
+  platform_admin: false,
+  workspaces: [{ id: "m1", business_name: "Loom", role: "viewer" }],
+};
+
+describe("workspace", () => {
+  it("hides what a role cannot do", async () => {
+    serve({ "merchants/me": [ME], "payment-links?page=1": [{ items: [], has_more: false }] });
+    open("/links");
+    expect(await screen.findByRole("heading", { level: 1, name: "Payment links" })).toBeInTheDocument();
+    const nav = within(screen.getByRole("navigation", { name: "Workspace" }));
+    expect(nav.getByText("Payments", { selector: "a" })).toBeInTheDocument();
+    for (const name of ["API keys", "Webhooks", "Team", "Settings", "All workspaces"]) expect(nav.queryByText(name)).toBeNull();
+    expect(screen.queryByRole("button", { name: "New payment link" })).toBeNull();
+  });
+
+  it("sends people to sign-in and remembers the page when the session ends", async () => {
+    serve({ "merchants/me": [{ status: 401 }] });
+    open("/customers");
+    await waitFor(() => expect(location.pathname + location.search).toBe("/login?next=%2Fcustomers"));
+  });
+
+  it("explains a server that is not set up instead of showing a blank page", async () => {
+    serve({ "merchants/me": [{ status: 503 }] });
+    open("/dashboard");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Refused merchants/me");
+  });
+});
+
+describe("requests", () => {
+  it("repeats a sensitive change once after the password is confirmed", async () => {
+    serve({ "api-keys": [{ status: 403, reason: "reauth_required" }, { id: "k" }] });
+    const ask = vi.fn(async () => true);
+    onReauth(ask);
+    await expect(api("api-keys", { name: "x" })).resolves.toEqual({ id: "k" });
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(calls[0].key).toBe(calls[1].key);
+  });
+
+  it("stops when the password check is dismissed", async () => {
+    serve({ "api-keys": [{ status: 403, reason: "reauth_required" }] });
+    onReauth(async () => false);
+    await expect(api("api-keys", {})).rejects.toThrow("Refused");
+    expect(calls).toHaveLength(1);
+  });
+
+  it("reads typed money exactly", () => {
+    expect(["19.99", "0.07", "1", "1.5", "999999.99"].map(minor)).toEqual([1999, 7, 100, 150, 99999999]);
+    for (const bad of ["", "-1", "1.234", "1e5", "abc", "1,000", null]) expect(() => minor(bad)).toThrow();
+    expect(money(250000, "INR")).toBe("₹2,500.00");
   });
 });

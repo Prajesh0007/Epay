@@ -1,49 +1,47 @@
-import secrets
+"""Orders, payments, refunds, settlements, plans and the Stripe test connection."""
+
 from datetime import datetime
+from hmac import compare_digest
 from typing import Annotated, Literal
 from uuid import UUID
 
+import access
+import commerce
+import hooks
+import insights
 import stripe
-from argon2.exceptions import VerifyMismatchError
-from fastapi import APIRouter, HTTPException, Query, Request, Response
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
-from starlette.concurrency import run_in_threadpool
-
-from core import (
-    app,
-    cache,
-    digest,
-    dummy,
-    emit,
-    env,
-    hasher,
-    limit,
-    merchant,
-    mutate,
-    ok,
-    origin,
-    password_work,
-    pool,
-    require,
+from access import Body
+from access import stripe_enabled as enabled
+from core import actor, app, audit, cache, emit, env, mutate, ok, origin, pool, require
+from fastapi import APIRouter, HTTPException, Query, Request
+from money import (
+    INSTRUMENTS,
+    capture,
+    locked_payment,
+    new_order,
+    refund,
+    sandbox_payment,
+    void,
 )
+from pydantic import Field
+from starlette.background import BackgroundTask
+from starlette.concurrency import run_in_threadpool
+from worker import tick
 
 stripe.default_http_client = stripe.RequestsClient(timeout=(3, 7))
 api = APIRouter(prefix="/api/v1")
 Money = Annotated[int, Field(strict=True, ge=100, le=99999999)]
 Currency = Literal["USD", "INR", "GBP", "EUR"]
-
-
-class Body(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-
-class Login(Body):
-    email: EmailStr
-    password: str = Field(min_length=12, max_length=128)
-
-
-class Signup(Login):
-    business_name: str = Field(min_length=1, max_length=80, pattern=r"\S")
+Status = Literal[
+    "PENDING",
+    "REQUIRES_ACTION",
+    "AUTHORIZED",
+    "CAPTURED",
+    "PARTIAL",
+    "REFUNDED",
+    "FAILED",
+    "VOIDED",
+]
 
 
 class Order(Body):
@@ -57,10 +55,21 @@ class Payment(Body):
     amount: Money
     currency: Currency
     method: Literal["sandbox", "stripe"]
+    instrument: str | None = Field(default=None, max_length=40)
+    capture: Literal["manual", "automatic"] = "manual"
+    customer_id: UUID | None = None
+    description: str | None = Field(default=None, max_length=200)
+    metadata: dict[str, str] = Field(default={}, max_length=20)
 
 
 class Amount(Body):
     amount: Annotated[int, Field(strict=True, gt=0, le=99999999)] | None = None
+
+
+class Refund(Amount):
+    reason: Literal["requested_by_customer", "duplicate", "fraudulent"] = (
+        "requested_by_customer"
+    )
 
 
 class Plan(Body):
@@ -68,120 +77,39 @@ class Plan(Body):
     amount: Money
     currency: Currency
     interval: Literal["Monthly", "Annually"]
+    customer_id: UUID | None = None
 
 
-@app.get("/health")
+@app.middleware("http")
+async def deliver_soon(req: Request, call_next):
+    """Without a worker process, send webhooks right after the write that caused them."""
+    res = await call_next(req)
+    if env("VERCEL") and req.method == "POST" and res.status_code < 400:
+        res.background = BackgroundTask(hooks.deliver_some)
+    return res
+
+
+@app.get("/api/internal/tick", include_in_schema=False)
+def scheduled(request: Request):
+    """Invoices, expiry, clean-up and webhook retries for hosts that call on a schedule."""
+    secret = env("CRON_SECRET", "")
+    sent = request.headers.get("authorization", "").encode()
+    require(
+        len(secret) >= 16 and compare_digest(sent, f"Bearer {secret}".encode()),
+        "Not found",
+        404,
+    )
+    return ok({"done": tick()})
+
+
+@app.get("/health", include_in_schema=False)
+@app.get("/api/health")
 def health():
     with pool.connection() as db:
         db.execute("SELECT 1 FROM merchants LIMIT 1")
-    cache.ping()
+    if cache:
+        cache.ping()
     return {"status": "ok"}
-
-
-def session(db, response, user):
-    token = secrets.token_urlsafe(32)
-    db.execute(
-        "INSERT INTO sessions VALUES(%s,%s,now()+interval '8 hours')",
-        (digest(token), user["id"]),
-    )
-    response.set_cookie(
-        "nexus",
-        token,
-        max_age=28800,
-        httponly=True,
-        samesite="lax",
-        secure=origin.startswith("https://"),
-        path="/api",
-    )
-    return ok(user)
-
-
-@api.post("/merchants/signup")
-def signup(body: Signup, response: Response):
-    hashed = password_work(hasher.hash, body.password)
-    with pool.connection() as db:
-        user = db.execute(
-            "INSERT INTO merchants(email,business_name,password_hash) VALUES(%s,%s,%s) ON CONFLICT DO NOTHING RETURNING id,email,business_name",
-            (body.email.lower(), body.business_name.strip(), hashed),
-        ).fetchone()
-        require(user, "Account unavailable", 409)
-        return session(db, response, user)
-
-
-@api.post("/merchants/login")
-def login(body: Login, response: Response):
-    email = body.email.lower()
-    require(limit("login:" + digest(email), 8), "Too many attempts", 429)
-    with pool.connection() as db:
-        user = db.execute(
-            "SELECT id,email,business_name,password_hash FROM merchants WHERE email=%s AND NOT suspended",
-            (email,),
-        ).fetchone()
-    try:
-        password_work(
-            hasher.verify, user.pop("password_hash") if user else dummy, body.password
-        )
-    except VerifyMismatchError:
-        raise HTTPException(401, "Invalid email or password")
-    require(user)
-    with pool.connection() as db:
-        return session(db, response, user)
-
-
-@api.post("/merchants/logout")
-def logout(request: Request, response: Response):
-    with pool.connection() as db:
-        db.execute(
-            "DELETE FROM sessions WHERE token=%s",
-            (digest(request.cookies.get("nexus", "")),),
-        )
-    response.delete_cookie("nexus", path="/api")
-    return ok(True)
-
-
-def enabled(mid):
-    return bool(
-        env("STRIPE_SECRET_KEY", "").startswith("sk_test_")
-        and env("STRIPE_WEBHOOK_SECRET")
-        and env("STRIPE_MERCHANT_ID") == str(mid)
-    )
-
-
-@api.get("/merchants/me")
-def profile(request: Request):
-    with pool.connection() as db:
-        user = merchant(db, request)
-        return ok(dict(user, stripe=enabled(user["id"])))
-
-
-@api.post("/merchants/api-key/regenerate")
-def rotate(request: Request, body: Login):
-    with pool.connection() as db:
-        user = merchant(db, request, True)
-        mid = user["id"]
-        require(limit("rotate:" + str(mid), 5), "Too many attempts", 429)
-        hashed = db.execute(
-            "SELECT password_hash FROM merchants WHERE id=%s", (mid,)
-        ).fetchone()["password_hash"]
-        try:
-            password_work(hasher.verify, hashed, body.password)
-        except VerifyMismatchError:
-            raise HTTPException(401, "Invalid password")
-        secret = secrets.token_urlsafe(36)
-        db.execute(
-            "UPDATE merchants SET api_hash=%s WHERE id=%s", (digest(secret), mid)
-        )
-        emit(db, mid, "key.rotated", {})
-        return ok({"api_key": mid, "api_secret": secret})
-
-
-def new_order(db, mid, amount, currency, receipt):
-    row = db.execute(
-        "INSERT INTO orders(merchant,amount,currency,receipt_id) VALUES(%s,%s,%s,%s) RETURNING *",
-        (mid, amount, currency, receipt),
-    ).fetchone()
-    emit(db, mid, "order.created", row)
-    return row
 
 
 @api.post("/orders")
@@ -189,7 +117,10 @@ def order(request: Request, body: Order):
     return mutate(
         request,
         body,
-        lambda db, mid: new_order(db, mid, body.amount, body.currency, body.receipt_id),
+        lambda db, who: new_order(
+            db, who.mid, body.amount, body.currency, body.receipt_id
+        ),
+        "payments:write",
     )
 
 
@@ -200,21 +131,18 @@ def orders(
     limit: int = Query(20, ge=1, le=100),
 ):
     with pool.connection() as db:
-        mid = merchant(db, request)["id"]
-        return ok(
-            {
-                "items": db.execute(
-                    "SELECT o.*,p.status FROM orders o LEFT JOIN payments p ON p.order_id=o.id WHERE o.merchant=%s ORDER BY o.created_at DESC LIMIT %s OFFSET %s",
-                    (mid, limit, (page - 1) * limit),
-                ).fetchall()
-            }
-        )
+        mid = actor(db, request, "payments:read").mid
+        rows = db.execute(
+            "SELECT o.*,p.status FROM orders o LEFT JOIN payments p ON p.order_id=o.id WHERE o.merchant=%s ORDER BY o.created_at DESC LIMIT %s OFFSET %s",
+            (mid, limit + 1, (page - 1) * limit),
+        ).fetchall()
+        return ok({"items": rows[:limit], "has_more": len(rows) > limit})
 
 
 @api.get("/orders/{oid}")
 def order_info(request: Request, oid: UUID):
     with pool.connection() as db:
-        mid = merchant(db, request)["id"]
+        mid = actor(db, request, "payments:read").mid
         row = db.execute(
             "SELECT o.*,p.status,p.id AS payment_id FROM orders o LEFT JOIN payments p ON p.order_id=o.id WHERE o.merchant=%s AND o.id=%s",
             (mid, oid),
@@ -223,11 +151,47 @@ def order_info(request: Request, oid: UUID):
         return ok(row)
 
 
+def hosted_payment(db, mid, body):
+    require(enabled(mid), "Stripe test account not configured", 503)
+    require(not body.instrument, "Stripe collects the payment method itself.", 409)
+    p = db.execute(
+        "INSERT INTO payments(merchant,order_id,amount,currency,method,status,description) VALUES(%s,%s,%s,%s,'stripe','PENDING',%s) ON CONFLICT(order_id) DO NOTHING RETURNING *",
+        (mid, body.order_id, body.amount, body.currency, body.description),
+    ).fetchone()
+    require(p, "Order already has a payment", 409)
+    # Stable order identity survives a timeout after provider acceptance.
+    try:
+        checkout = stripe.checkout.Session.create(
+            api_key=env("STRIPE_SECRET_KEY"),
+            idempotency_key="checkout-" + str(body.order_id),
+            mode="payment",
+            success_url=origin + "/transactions",
+            cancel_url=origin + "/payments",
+            client_reference_id=str(body.order_id),
+            line_items=[
+                {
+                    "price_data": {
+                        "currency": body.currency.lower(),
+                        "unit_amount": body.amount,
+                        "product_data": {"name": "Order " + str(body.order_id)},
+                    },
+                    "quantity": 1,
+                }
+            ],
+        )
+    except stripe.StripeError:
+        raise HTTPException(502, "Stripe unavailable. Retry the same order.")
+    db.execute("UPDATE payments SET provider_id=%s WHERE id=%s", (checkout.id, p["id"]))
+    emit(db, mid, "payment.created", {"id": p["id"], "status": p["status"]})
+    return dict(p, checkout_url=checkout.url)
+
+
 @api.post("/payments")
 def pay(request: Request, body: Payment):
-    def create(db, mid):
+    def create(db, who):
         row = db.execute(
-            "SELECT * FROM orders WHERE merchant=%s AND id=%s", (mid, body.order_id)
+            "SELECT * FROM orders WHERE merchant=%s AND id=%s",
+            (who.mid, body.order_id),
         ).fetchone()
         require(row, "Order not found", 404)
         require(
@@ -235,52 +199,41 @@ def pay(request: Request, body: Payment):
             "Order amount or currency mismatch",
             409,
         )
-        hosted = body.method == "stripe"
-        if hosted:
-            require(enabled(mid), "Stripe test account not configured", 503)
-        p = db.execute(
-            "INSERT INTO payments(merchant,order_id,amount,currency,method,status) VALUES(%s,%s,%s,%s,%s,%s) ON CONFLICT(order_id) DO NOTHING RETURNING *",
-            (
-                mid,
-                body.order_id,
-                body.amount,
-                body.currency,
-                body.method,
-                "PENDING" if hosted else "AUTHORIZED",
-            ),
-        ).fetchone()
-        require(p, "Order already has a payment", 409)
-        if hosted:
-            # Stable order identity survives a timeout after provider acceptance.
-            try:
-                checkout = stripe.checkout.Session.create(
-                    api_key=env("STRIPE_SECRET_KEY"),
-                    idempotency_key="checkout-" + str(body.order_id),
-                    mode="payment",
-                    success_url=origin + "/transactions",
-                    cancel_url=origin + "/payments",
-                    client_reference_id=str(body.order_id),
-                    line_items=[
-                        {
-                            "price_data": {
-                                "currency": body.currency.lower(),
-                                "unit_amount": body.amount,
-                                "product_data": {"name": "Order " + str(body.order_id)},
-                            },
-                            "quantity": 1,
-                        }
-                    ],
-                )
-            except stripe.StripeError:
-                raise HTTPException(502, "Stripe unavailable. Retry the same order.")
-            db.execute(
-                "UPDATE payments SET provider_id=%s WHERE id=%s", (checkout.id, p["id"])
-            )
-            p["checkout_url"] = checkout.url
-        emit(db, mid, "payment.created", {"id": p["id"], "status": p["status"]})
-        return p
+        if body.method == "stripe":
+            return hosted_payment(db, who.mid, body)
+        require(
+            body.instrument is None or body.instrument in INSTRUMENTS,
+            "Unknown test instrument",
+            422,
+        )
+        email = None
+        if body.customer_id:
+            found = db.execute(
+                "SELECT email FROM customers WHERE id=%s AND merchant=%s",
+                (body.customer_id, who.mid),
+            ).fetchone()
+            require(found, "Customer not found", 404)
+            email = found["email"]
+        return sandbox_payment(
+            db,
+            who.mid,
+            row,
+            instrument=body.instrument,
+            automatic=body.capture == "automatic",
+            email=email,
+            customer_id=body.customer_id,
+            description=body.description,
+            metadata=body.metadata,
+        )
 
-    return mutate(request, body, create)
+    return mutate(request, body, create, "payments:write")
+
+
+FILTER = """merchant=%(m)s
+ AND created_at>=coalesce(%(since)s::timestamptz,'-infinity') AND created_at<coalesce(%(until)s::timestamptz,'infinity')
+ AND (%(status)s::text IS NULL OR status=%(status)s) AND (%(currency)s::text IS NULL OR currency=%(currency)s)
+ AND (%(q)s='' OR payer_email=lower(%(q)s) OR id::text=lower(%(q)s) OR order_id::text=lower(%(q)s)
+      OR strpos(lower(coalesce(description,'')),lower(%(q)s))>0)"""
 
 
 @api.get("/payments")
@@ -289,101 +242,109 @@ def payments(
     page: int = Query(1, ge=1, le=100000),
     limit: int = Query(20, ge=1, le=100),
     since: datetime | None = None,
+    until: datetime | None = None,
+    status: Status | None = None,
+    currency: Currency | None = None,
+    q: str = Query("", max_length=120),
 ):
     with pool.connection() as db:
-        mid = merchant(db, request)["id"]
-        items = db.execute(
-            "SELECT * FROM payments WHERE merchant=%s AND created_at>=coalesce(%s::timestamptz,'-infinity') ORDER BY created_at DESC,id LIMIT %s OFFSET %s",
-            (mid, since, limit, (page - 1) * limit),
+        mid = actor(db, request, "payments:read").mid
+        rows = db.execute(
+            f"SELECT * FROM payments WHERE {FILTER} ORDER BY created_at DESC,id LIMIT %(n)s OFFSET %(o)s",
+            {
+                "m": mid,
+                "since": since,
+                "until": until,
+                "status": status,
+                "currency": currency,
+                "q": q.strip(),
+                "n": limit + 1,
+                "o": (page - 1) * limit,
+            },
         ).fetchall()
-        return ok({"items": items, "page": page})
-
-
-def payment(db, mid, pid):
-    row = db.execute(
-        "SELECT * FROM payments WHERE merchant=%s AND id=%s", (mid, pid)
-    ).fetchone()
-    require(row, "Payment not found", 404)
-    return row
+        return ok({"items": rows[:limit], "page": page, "has_more": len(rows) > limit})
 
 
 @api.get("/payments/{pid}")
 def details(request: Request, pid: UUID):
     with pool.connection() as db:
-        return ok(payment(db, merchant(db, request)["id"], pid))
+        mid = actor(db, request, "payments:read").mid
+        row = db.execute(
+            "SELECT * FROM payments WHERE merchant=%s AND id=%s", (mid, pid)
+        ).fetchone()
+        require(row, "Payment not found", 404)
+        return ok(row)
 
 
-def post(db, mid, currency, delta, kind, source):
-    db.execute(
-        "INSERT INTO ledger(merchant,currency,delta,kind,source) VALUES(%s,%s,%s,%s,%s)",
-        (mid, currency, delta, kind, source),
-    )
-
-
-def capture(db, p, intent=None):
-    updated = db.execute(
-        "UPDATE payments SET status='CAPTURED',captured_at=now(),intent=%s WHERE id=%s AND status IN ('AUTHORIZED','PENDING') RETURNING *",
-        (intent, p["id"]),
-    ).fetchone()
-    require(updated, "Already processed", 409)
-    post(db, p["merchant"], p["currency"], p["amount"], "capture", p["id"])
-    emit(db, p["merchant"], "payment.captured", updated)
-    return updated
+@api.get("/payments/{pid}/timeline")
+def timeline(request: Request, pid: UUID):
+    with pool.connection() as db:
+        mid = actor(db, request, "payments:read").mid
+        ledger = db.execute(
+            "SELECT kind,delta,currency,created_at FROM ledger WHERE merchant=%s AND payment_id=%s ORDER BY id",
+            (mid, pid),
+        ).fetchall()
+        history = db.execute(
+            """SELECT v.id,v.kind,v.created_at FROM events v WHERE v.merchant=%s AND
+            (v.payload->>'id'=%s OR v.payload->>'payment_id'=%s) ORDER BY v.created_at""",
+            (mid, str(pid), str(pid)),
+        ).fetchall()
+        return ok({"ledger": ledger, "events": history})
 
 
 @api.post("/payments/{pid}/capture")
 def manual_capture(request: Request, pid: UUID, body: Amount):
-    def run(db, mid):
-        p = payment(db, mid, pid)
-        require(
-            p["method"] == "sandbox" and body.amount in (None, p["amount"]),
-            "Only full sandbox captures are permitted",
-            409,
-        )
-        return capture(db, p)
+    def run(db, who):
+        p = locked_payment(db, who.mid, pid)
+        require(p["method"] == "sandbox", "Stripe captures its own payments.", 409)
+        require(p["status"] == "AUTHORIZED", "Already processed", 409)
+        audit(db, who, "payment.captured", pid, amount=body.amount or p["amount"])
+        return capture(db, p, amount=body.amount)
 
-    return mutate(request, body, run)
+    return mutate(request, body, run, "payments:write")
 
 
-def refund(db, p, amount):
-    total = p["refunded"] + amount
-    require(
-        p["status"] in ("CAPTURED", "PARTIAL") and 0 < amount and total <= p["amount"],
-        "Invalid refund amount or state",
-        409,
-    )
-    r = db.execute(
-        "INSERT INTO refunds(payment_id,amount) VALUES(%s,%s) RETURNING *",
-        (p["id"], amount),
-    ).fetchone()
-    db.execute(
-        "UPDATE payments SET refunded=%s,status=%s WHERE id=%s",
-        (total, "REFUNDED" if total == p["amount"] else "PARTIAL", p["id"]),
-    )
-    post(db, p["merchant"], p["currency"], -amount, "refund", r["id"])
-    emit(db, p["merchant"], "refund.processed", r)
-    return r
+@api.post("/payments/{pid}/void")
+def manual_void(request: Request, pid: UUID):
+    def run(db, who):
+        p = locked_payment(db, who.mid, pid)
+        require(p["method"] == "sandbox", "Release this payment in Stripe.", 409)
+        audit(db, who, "payment.voided", pid)
+        return void(db, p, "requested")
+
+    return mutate(request, {}, run, "payments:write")
 
 
 @api.post("/payments/{pid}/refund")
-def manual_refund(request: Request, pid: UUID, body: Amount):
-    def run(db, mid):
-        p = payment(db, mid, pid)
+def manual_refund(request: Request, pid: UUID, body: Refund):
+    def run(db, who):
+        p = locked_payment(db, who.mid, pid)
         require(
             p["method"] == "sandbox", "Initiate Stripe refunds in Stripe Dashboard", 409
         )
-        return refund(db, p, body.amount or p["amount"] - p["refunded"])
+        r = refund(db, p, body.amount or p["captured"] - p["refunded"], body.reason)
+        audit(db, who, "payment.refunded", pid, amount=r["amount"], reason=body.reason)
+        return r
 
-    return mutate(request, body, run)
+    return mutate(request, body, run, "refunds:write")
 
 
 @api.get("/payments/{pid}/refunds")
 def refunds(request: Request, pid: UUID):
     with pool.connection() as db:
-        payment(db, merchant(db, request)["id"], pid)
+        mid = actor(db, request, "payments:read").mid
+        found = db.execute(
+            "SELECT 1 FROM payments WHERE merchant=%s AND id=%s", (mid, pid)
+        ).fetchone()
+        require(found, "Payment not found", 404)
         return ok(
-            db.execute("SELECT * FROM refunds WHERE payment_id=%s", (pid,)).fetchall()
+            db.execute(
+                "SELECT * FROM refunds WHERE payment_id=%s ORDER BY created_at", (pid,)
+            ).fetchall()
         )
+
+
+# --- Stripe test events
 
 
 def apply_event(event):
@@ -486,16 +447,22 @@ async def receive(request: Request):
     return ok(True)
 
 
+# --- Balances and settlements
+
+# Money clears 48 hours after capture. Later refunds and disputes reduce the next batch.
+CLEARED = """l.merchant=%(m)s AND (l.kind='settlement' OR
+ (p.method='sandbox' AND p.captured_at<=now()-interval '48 hours'))"""
+
+
 @api.get("/merchants/stats")
 def stats(request: Request):
     with pool.connection() as db:
-        mid = merchant(db, request)["id"]
+        mid = actor(db, request, "insights:read").mid
         return ok(
             db.execute(
-                """SELECT p.currency,p.method,count(*) AS count,
-  coalesce(sum(amount) FILTER(WHERE captured_at IS NOT NULL),0)::bigint AS captured,
+                """SELECT p.currency,p.method,count(*) AS count,sum(captured)::bigint AS captured,
   sum(refunded)::bigint AS refunded,
-  coalesce(sum(amount-refunded) FILTER(WHERE captured_at IS NOT NULL AND s.payment_id IS NULL),0)::bigint AS unsettled
+  coalesce(sum(captured-refunded) FILTER(WHERE s.payment_id IS NULL),0)::bigint AS unsettled
   FROM payments p LEFT JOIN settlement_payments s ON s.payment_id=p.id
   WHERE p.merchant=%s GROUP BY p.currency,p.method ORDER BY p.currency,p.method""",
                 (mid,),
@@ -503,136 +470,185 @@ def stats(request: Request):
         )
 
 
+@api.get("/merchants/balance")
+def balance(request: Request):
+    with pool.connection() as db:
+        mid = actor(db, request, "settlements:read").mid
+        return ok(
+            db.execute(
+                f"""SELECT l.currency,
+                coalesce(sum(l.delta) FILTER(WHERE {CLEARED}),0)::bigint AS available,
+                coalesce(sum(l.delta) FILTER(WHERE p.method='sandbox' AND p.captured_at>now()-interval '48 hours'),0)::bigint AS clearing,
+                coalesce(-sum(l.delta) FILTER(WHERE l.kind='settlement'),0)::bigint AS paid_out,
+                coalesce(-sum(l.delta) FILTER(WHERE l.kind IN ('dispute','dispute_reversal')),0)::bigint AS disputed
+                FROM ledger l LEFT JOIN payments p ON p.id=l.payment_id
+                WHERE l.merchant=%(m)s AND (p.id IS NULL OR p.method='sandbox') GROUP BY l.currency ORDER BY l.currency""",
+                {"m": mid},
+            ).fetchall()
+        )
+
+
 @api.post("/merchants/settlements/trigger")
 def settle(request: Request):
-    def run(db, mid):
+    def run(db, who):
         rows = db.execute(
-            """SELECT p.currency,sum(amount-refunded)::bigint AS amount,array_agg(p.id) AS ids
-  FROM payments p LEFT JOIN settlement_payments s ON p.id=s.payment_id
+            """SELECT p.currency,array_agg(p.id) AS ids FROM payments p
+  LEFT JOIN settlement_payments s ON p.id=s.payment_id
   WHERE s.payment_id IS NULL AND p.merchant=%s AND p.method='sandbox' AND p.status IN ('CAPTURED','PARTIAL')
   AND captured_at<=now()-interval '48 hours' GROUP BY p.currency""",
-            (mid,),
+            (who.mid,),
         ).fetchall()
         result = []
         for row in rows:
             cur = row["currency"]
-            # Net previous post-settlement refunds against the next eligible batch.
-            paid = db.execute(
-                """SELECT coalesce(sum(l.delta),0) AS balance FROM ledger l
-   LEFT JOIN refunds r ON l.kind='refund' AND l.source=r.id
-   LEFT JOIN settlement_payments s ON s.payment_id=coalesce(r.payment_id,l.source)
-   WHERE l.merchant=%s AND l.currency=%s AND (l.kind='settlement' OR s.payment_id IS NOT NULL)""",
-                (mid, cur),
-            ).fetchone()
-            amount = row["amount"] + paid["balance"]
+            amount = db.execute(
+                f"""SELECT coalesce(sum(l.delta),0)::bigint AS n FROM ledger l LEFT JOIN payments p ON p.id=l.payment_id
+                WHERE l.currency=%(c)s AND {CLEARED}""",
+                {"m": who.mid, "c": cur},
+            ).fetchone()["n"]
             if amount <= 0:
                 continue
             batch = db.execute(
                 "INSERT INTO settlements(merchant,currency,amount) VALUES(%s,%s,%s) RETURNING *",
-                (mid, cur, amount),
+                (who.mid, cur, amount),
             ).fetchone()
             db.execute(
                 "INSERT INTO settlement_payments SELECT unnest(%s::uuid[]),%s,%s,%s",
-                (row["ids"], batch["id"], mid, cur),
+                (row["ids"], batch["id"], who.mid, cur),
             )
-            post(db, mid, cur, -amount, "settlement", batch["id"])
-            emit(db, mid, "settlement.processed", batch)
+            db.execute(
+                "INSERT INTO ledger(merchant,currency,delta,kind,source) VALUES(%s,%s,%s,'settlement',%s)",
+                (who.mid, cur, -amount, batch["id"]),
+            )
+            emit(db, who.mid, "settlement.processed", batch)
+            audit(
+                db, who, "settlement.created", batch["id"], amount=amount, currency=cur
+            )
             result.append(batch)
         return result
 
-    return mutate(request, {}, run, True)
+    return mutate(request, {}, run, "settlements:write", exclusive=True)
 
 
 @api.get("/merchants/settlements")
 def settlements(request: Request):
     with pool.connection() as db:
+        mid = actor(db, request, "settlements:read").mid
         return ok(
             db.execute(
-                "SELECT * FROM settlements WHERE merchant=%s ORDER BY created_at DESC LIMIT 100",
-                (merchant(db, request)["id"],),
+                """SELECT s.*,count(p.payment_id) AS payments FROM settlements s
+                LEFT JOIN settlement_payments p ON p.settlement_id=s.id
+                WHERE s.merchant=%s GROUP BY s.id ORDER BY s.created_at DESC LIMIT 100""",
+                (mid,),
             ).fetchall()
         )
+
+
+# --- Recurring plans
 
 
 @api.get("/subscriptions")
 def plans(request: Request):
     with pool.connection() as db:
+        mid = actor(db, request, "billing:read").mid
         return ok(
             db.execute(
-                "SELECT * FROM plans WHERE merchant=%s ORDER BY due LIMIT 100",
-                (merchant(db, request)["id"],),
+                """SELECT p.*,c.name AS customer_name FROM plans p LEFT JOIN customers c ON c.id=p.customer_id
+                WHERE p.merchant=%s ORDER BY p.status,p.due LIMIT 100""",
+                (mid,),
             ).fetchall()
         )
 
 
 @api.post("/subscriptions")
 def plan(request: Request, body: Plan):
-    def run(db, mid):
+    def run(db, who):
+        if body.customer_id:
+            found = db.execute(
+                "SELECT 1 FROM customers WHERE id=%s AND merchant=%s",
+                (body.customer_id, who.mid),
+            ).fetchone()
+            require(found, "Customer not found", 404)
         period = "1 month" if body.interval == "Monthly" else "1 year"
         return db.execute(
-            "INSERT INTO plans(merchant,amount,currency,plan_name,period,due) VALUES(%s,%s,%s,%s,%s,now()+%s::interval) RETURNING *",
-            (mid, body.amount, body.currency, body.plan_name, body.interval, period),
+            """INSERT INTO plans(merchant,amount,currency,plan_name,period,customer_id,due,anchor)
+            SELECT %s,%s,%s,%s,%s,%s,d,d FROM (SELECT now()+%s::interval AS d) t RETURNING *""",
+            (
+                who.mid,
+                body.amount,
+                body.currency,
+                body.plan_name,
+                body.interval,
+                body.customer_id,
+                period,
+            ),
         ).fetchone()
 
-    return mutate(request, body, run, True)
+    return mutate(request, body, run, "billing:write")
 
 
-@api.post("/subscriptions/{pid}/cancel")
-def cancel(request: Request, pid: UUID):
-    def run(db, mid):
+@api.post("/subscriptions/{pid}/{action}")
+def change_plan(
+    request: Request, pid: UUID, action: Literal["cancel", "pause", "resume"]
+):
+    before, after = {
+        "cancel": (["ACTIVE", "PAUSED"], "CANCELED"),
+        "pause": (["ACTIVE"], "PAUSED"),
+        "resume": (["PAUSED"], "ACTIVE"),
+    }[action]
+
+    def run(db, who):
+        # Resuming bills from the next period, not for the time spent paused.
         row = db.execute(
-            "UPDATE plans SET status='CANCELED' WHERE id=%s AND merchant=%s RETURNING *",
-            (pid, mid),
+            """UPDATE plans SET status=%s,due=greatest(due,CASE WHEN %s THEN now() ELSE due END)
+            WHERE id=%s AND merchant=%s AND status=ANY(%s) RETURNING *""",
+            (after, action == "resume", pid, who.mid, before),
         ).fetchone()
-        require(row, "Plan not found", 404)
+        require(row, "This plan cannot be changed that way.", 409)
+        audit(db, who, "plan." + action, pid)
         return row
 
-    return mutate(request, {}, run, True)
+    return mutate(request, {}, run, "billing:write")
+
+
+# --- Event history
 
 
 @api.get("/logs")
 @api.get("/webhooks/events")
 def events(request: Request):
     with pool.connection() as db:
+        mid = actor(db, request, "events:read").mid
         return ok(
             db.execute(
                 "SELECT * FROM events WHERE merchant=%s ORDER BY created_at DESC LIMIT 100",
-                (merchant(db, request, True)["id"],),
+                (mid,),
             ).fetchall()
         )
 
 
 @api.post("/webhooks/test")
 def test_event(request: Request):
-    def run(db, mid):
-        emit(db, mid, "webhook.test", {})
+    def run(db, who):
+        emit(db, who.mid, "webhook.test", {})
         return True
 
-    return mutate(request, {}, run, True)
+    return mutate(request, {}, run, "webhooks:write")
 
 
 @api.post("/webhooks/events/{eid}/retry")
 def retry(request: Request, eid: UUID):
-    def run(db, mid):
+    def run(db, who):
         row = db.execute(
             "UPDATE events SET attempts=0,status='PENDING',due=now() WHERE id=%s AND merchant=%s AND status='FAILED' RETURNING id",
-            (eid, mid),
+            (eid, who.mid),
         ).fetchone()
         require(row, "Only failed deliveries can be retried", 409)
         return row
 
-    return mutate(request, {}, run, True)
+    return mutate(request, {}, run, "webhooks:write")
 
 
-@api.get("/disputes")
-def disputes(request: Request):
-    with pool.connection() as db:
-        return ok(
-            db.execute(
-                "SELECT d.* FROM disputes d JOIN payments p ON d.payment_id=p.id WHERE p.merchant=%s ORDER BY d.created_at DESC LIMIT 100",
-                (merchant(db, request, True)["id"],),
-            ).fetchall()
-        )
-
-
+for module in (access, commerce, hooks, insights):
+    app.include_router(module.api)
 app.include_router(api)

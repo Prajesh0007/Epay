@@ -1,58 +1,59 @@
-import { ApiClient } from "../client";
+import { ApiClient, id } from "../client";
+import type { Currency, Page, Payment, Refund } from "../types";
+
+export interface NewPayment {
+  order_id: string;
+  amount: number;
+  currency: Currency;
+  method: "sandbox" | "stripe";
+  /** A named test method, such as "card_visa" or "card_declined". */
+  instrument?: string;
+  /** "automatic" captures at once. The default holds the money until you capture it. */
+  capture?: "manual" | "automatic";
+  customer_id?: string;
+  description?: string;
+  metadata?: Record<string, string>;
+}
 
 export class Payments {
   constructor(private client: ApiClient) {}
 
-  async create(
+  create(params: NewPayment, key?: string) {
+    return this.client.post<Payment>("/payments", params, key);
+  }
+  fetch(paymentId: string) {
+    return this.client.get<Payment>(`/payments/${id(paymentId)}`);
+  }
+  list(query?: { page?: number; limit?: number; status?: string; q?: string }) {
+    return this.client.get<Page<Payment>>("/payments", query);
+  }
+  /** Leave out the amount to capture all of it. The rest of a partial capture is released. */
+  capture(paymentId: string, amount?: number, key?: string) {
+    return this.client.post<Payment>(
+      `/payments/${id(paymentId)}/capture`,
+      { amount },
+      key,
+    );
+  }
+  /** Release money that is on hold. */
+  void(paymentId: string, key?: string) {
+    return this.client.post<Payment>(`/payments/${id(paymentId)}/void`, {}, key);
+  }
+  refund(
+    paymentId: string,
     params: {
-      order_id: string;
-      amount: number;
-      currency: string;
-      method: "sandbox" | "stripe";
-    },
-    idempotencyKey?: string,
-  ): Promise<any> {
-    return this.client.request("POST", "/payments", params, idempotencyKey);
-  }
-
-  async fetch(paymentId: string): Promise<any> {
-    return this.client.request("GET", `/payments/${paymentId}`);
-  }
-
-  async capture(
-    paymentId: string,
-    amount?: number,
+      amount?: number;
+      reason?: "requested_by_customer" | "duplicate" | "fraudulent";
+    } = {},
     key?: string,
-  ): Promise<any> {
-    return this.client.request(
-      "POST",
-      `/payments/${paymentId}/capture`,
-      amount !== undefined ? { amount } : {},
+  ) {
+    return this.client.post<any>(
+      `/payments/${id(paymentId)}/refund`,
+      params,
       key,
     );
   }
-
-  async refund(
-    paymentId: string,
-    params?: { amount?: number },
-    key?: string,
-  ): Promise<any> {
-    return this.client.request(
-      "POST",
-      `/payments/${paymentId}/refund`,
-      params || {},
-      key,
-    );
-  }
-
-  async fetchRefunds(paymentId: string): Promise<any> {
-    return this.client.request("GET", `/payments/${paymentId}/refunds`);
-  }
-
-  async list(params?: { page?: number; limit?: number }): Promise<any> {
-    const query = params
-      ? `?page=${params.page || 1}&limit=${params.limit || 20}`
-      : "";
-    return this.client.request("GET", `/payments${query}`);
+  fetchRefunds(paymentId: string) {
+    return this.client.get<Refund[]>(`/payments/${id(paymentId)}/refunds`);
   }
 }

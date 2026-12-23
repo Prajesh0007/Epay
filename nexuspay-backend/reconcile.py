@@ -7,11 +7,17 @@ def discrepancies(db):
     # Derive expected postings from business records and compare both directions.
     return db.execute("""
         WITH expected AS (
-            SELECT 'capture' AS kind,id AS source,merchant,currency,amount AS delta
+            SELECT 'capture' AS kind,id AS source,merchant,currency,captured AS delta
             FROM payments WHERE captured_at IS NOT NULL
             UNION ALL
             SELECT 'refund',r.id,p.merchant,p.currency,-r.amount
             FROM refunds r JOIN payments p ON p.id=r.payment_id
+            UNION ALL
+            SELECT 'dispute',d.ref,p.merchant,p.currency,-d.amount
+            FROM disputes d JOIN payments p ON p.id=d.payment_id WHERE d.origin='sandbox'
+            UNION ALL
+            SELECT 'dispute_reversal',d.ref,p.merchant,p.currency,d.amount
+            FROM disputes d JOIN payments p ON p.id=d.payment_id WHERE d.origin='sandbox' AND d.status='won'
             UNION ALL
             SELECT 'settlement',id,merchant,currency,-amount FROM settlements
         )

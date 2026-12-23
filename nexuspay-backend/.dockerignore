@@ -1,7 +1,10 @@
-node_modules
-dist
 .git
 .env
-coverage
-npm-debug.log
-yarn-error.log
+.venv
+__pycache__
+.pytest_cache
+.ruff_cache
+conftest.py
+test_*.py
+kubernetes
+prisma

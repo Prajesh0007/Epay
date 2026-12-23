@@ -1,58 +1,147 @@
 # NexusPay / Epay
 
-An isolated payment **test environment** with a React 19 storefront and dashboard, Python 3.12 FastAPI gateway, PostgreSQL, Redis, and a PostgreSQL outbox worker. There is no live acquiring, payout, or physical order fulfillment. Never input real card details or use production credentials.
+A payment gateway in **test mode**: hosted checkout, payment links, invoices, refunds, disputes, payouts, risk rules, teams with roles, API keys and signed webhooks. React 19 and Three.js in front, Python 3.12 FastAPI and PostgreSQL behind.
 
-## Start with Compose
+No real money moves. Live Stripe keys are refused, and there is no field for a card number anywhere. See [what going live would take](docs/REVIEW.md#before-real-money).
 
-Use Docker Compose v2. Create a new local password once and keep it with the database volume. From the repository root run
+| Folder | What it is |
+|---|---|
+| `nexuspay-frontend` | Website, dashboard and hosted checkout |
+| `nexuspay-backend` | API, worker, database migrations, Kubernetes files |
+| `nexuspay-sdk` | TypeScript server SDK |
+| `demo-store` | A small shop that uses the SDK |
+| `nexuspay-mobile-sdk`, `nexuspay-plugins` | Checkout helpers and a WooCommerce example |
+| `docs/REVIEW.md` | What was reviewed, what changed, and how it compares with Razorpay and Stripe |
+
+## Run it with Docker
 
 ```sh
-test -f .env || (umask 077 && printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 32)" > .env)
+test -f .env || (umask 077 && printf 'POSTGRES_PASSWORD=%s\nENCRYPTION_KEY=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env)
 docker compose up --build --wait
 ```
 
-If .env already exists, supply POSTGRES_PASSWORD as a random hex string in it. The UI is at http://localhost:3000. Set WEB_PORT and PUBLIC_ORIGIN together when changing the port. Only Nginx publishes a loopback port. The local stack uses subnet 172.30.87.0/24. Change both the frontend address and TRUSTED_PROXIES if this collides with a local network. Use `docker compose down` to stop while retaining PostgreSQL data.
+Open http://localhost:3000 and create an account. Change `WEB_PORT` and `PUBLIC_ORIGIN` together if you need another port. The stack uses the subnet 172.30.87.0/24. If that collides with your network, change the frontend address and `TRUSTED_PROXIES`. `docker compose down` stops it and keeps the data.
 
-Register a merchant. Under Payments, authorize a sandbox amount, capture it, then issue a full or partial refund. Amounts in the HTTP API are integer minor units in USD, EUR, GBP or INR. Capture is full only. Balances can settle sandbox captures after 48 hours. Each currency settles separately. Late refunds reduce the next eligible batch. Billing creates scheduled sandbox orders without automatically debiting cards. Run `docker compose exec backend python reconcile.py` to compare the ledger against recorded captures, refunds and settlements.
+If you already have an `.env` file, add an `ENCRYPTION_KEY` line to it.
 
-## Local development
+## Run it without Docker
 
-Use a dedicated PostgreSQL database with permission to create a schema and a private Redis instance. Set DATABASE_URL, REDIS_URL and PUBLIC_ORIGIN in the shell. The Python server reads process variables directly. From nexuspay-backend run
+You need Python 3.12, Node 22.22 or newer, and an empty PostgreSQL database. Redis is optional. Without `REDIS_URL`, request limits are counted in PostgreSQL.
 
 ```sh
-python3.12 -m venv .venv
-. .venv/bin/activate
+cd nexuspay-backend
 python -m pip install -r requirements.txt
-TRUSTED_PROXIES=127.0.0.1/32 python -m uvicorn main:app --no-proxy-headers --port 4100
+export DATABASE_URL=postgresql://localhost/nexuspay PUBLIC_ORIGIN=http://localhost:3000 TRUSTED_PROXIES=127.0.0.1/32
+python -m uvicorn main:app --no-proxy-headers --port 4100
 ```
 
-Run `python worker.py` in a second terminal with the same virtual environment and service variables. Use Node 22 in nexuspay-frontend and run `npm ci` then `npm run dev -- --port 3000 --strictPort`. Vite forwards /api to port 4100. Check GET /health on the backend and /api/docs through the frontend. Keep /metrics internal. Prometheus labels use route templates.
+Run `python worker.py` in a second terminal with the same settings, and in a third:
 
-The Python service initializes the **gateway** schema on startup. The historical Prisma schema and migrations describe the retired Express service. No public-schema credentials, orders or balances are imported. Do not switch an existing production database to this build. A separate reviewed migration, financial reconciliation and customer account transition are required.
+```sh
+cd nexuspay-frontend
+npm ci && npm run dev -- --port 3000 --strictPort
+```
 
-## Access and API
+## Deploy it on Vercel
 
-- Browser writes use a same-origin X-Nexus-Request header and an opaque HttpOnly session cookie. Sessions expire after eight hours. Configure PUBLIC_ORIGIN with the exact HTTPS origin outside loopback so cookies are Secure. Use TLS at the trusted edge.
-- Under Security, confirm the password to issue or rotate a secret. Save it once in a server-side secret manager. HTTP Basic uses the merchant UUID and this secret. Public or empty secrets are rejected. Never embed server credentials in clients.
-- Set Idempotency-Key on every order, payment, capture, refund and scheduling write. Keys must be 8–128 characters. Reuse the original key and request on transport failure. Keys are merchant-scoped. Successful mutations, replay responses and outbox rows commit together.
-- Redis enforces per-minute limits of 180 API requests per IP, 10 sign-in/registration attempts per IP, 8 login attempts per email and 300 authenticated merchant requests. Authentication uses bounded Argon2id work. Requests fail closed if Redis is unavailable. POST bodies require Content-Length and are capped at 256 KiB.
-- TRUSTED_PROXIES, ALLOW_NETWORKS and DENY_NETWORKS accept comma-separated CIDRs. Deny wins. Only add controlled proxy hops that overwrite or append the actual peer. Forwarded IPs are evaluated from right to left. Keep Uvicorn proxy processing disabled. Configure a gateway and ingress for your topology before exposing any service publicly.
-- To receive outbound events, configure WEBHOOK_MERCHANT_ID, WEBHOOK_URL (an operator-controlled HTTPS endpoint) and WEBHOOK_SECRET on both the API and worker. Without a destination, events remain RECORDED. Verify X-NexusPay-Signature with the SDK's separate webhookSecret against the raw request body and deduplicate event IDs. Delivery is at least once with five attempts and a manual retry option.
+`vercel.json` deploys the website and the API as one project, using [Vercel Services](https://vercel.com/docs/services) (beta).
 
-## Stripe Checkout in test mode
+1. Import the repository in Vercel. Leave the root directory as it is.
+2. Add a PostgreSQL database, for example Neon from the Vercel Marketplace.
+3. Set `DATABASE_URL`, `ENCRYPTION_KEY` and `CRON_SECRET` for Production. Create the two secrets with `openssl rand -hex 32`.
+4. Redeploy. The tables are created the first time the API starts.
 
-One designated merchant can use a Stripe test account. Configure STRIPE_MERCHANT_ID from the Developers page, STRIPE_SECRET_KEY with a test key, STRIPE_WEBHOOK_SECRET with the endpoint signing secret, and PUBLIC_ORIGIN for redirects. Use private environment settings, never chat or browser code. Restart the backend. Allow HTTPS access to api.stripe.com where needed.
+Until a database is connected the website works and the API answers 503. There is no worker process on Vercel. Webhooks go out right after each request, and a schedule calls `/api/internal/tick` every 15 minutes for renewals, expired holds and retries.
 
-Register POST /api/v1/stripe/events in Stripe test mode on an HTTPS endpoint or forward events via the Stripe CLI. Subscribe to checkout.session.completed, checkout.session.async_payment_succeeded, checkout.session.async_payment_failed, checkout.session.expired, charge.refunded, charge.dispute.created, charge.dispute.updated and charge.dispute.closed. The gateway verifies signatures and checks persisted checkout identity, amount and currency. A redirect never marks a payment captured. A canceled checkout can stay pending until Stripe expires the session. Issue hosted refunds and resolve disputes in Stripe Dashboard. Disputes are shown separately and do not model chargeback debits or Stripe fees.
+## Settings
 
-## Breaking integration changes
+| Name | Needed | What it does |
+|---|---|---|
+| `DATABASE_URL` or `POSTGRES_URL` | Yes | PostgreSQL. Pooled addresses are detected |
+| `ENCRYPTION_KEY` | On any https address | 32 or more random characters. Encrypts two-step and webhook secrets. Changing it makes the stored ones unreadable |
+| `PUBLIC_ORIGIN` | Outside Vercel | The exact address people use, such as `https://pay.example.com` |
+| `CRON_SECRET` | On Vercel | 16 or more characters. Protects the scheduled job |
+| `REDIS_URL` | No | Faster request limits, shared between servers |
+| `SMTP_URL`, `MAIL_FROM` | No | Sends password resets, for example `smtps://user:password@mail.example.com:465` |
+| `TRUSTED_PROXIES` | Behind your own proxy | Networks whose `X-Forwarded-For` is believed |
+| `ALLOW_NETWORKS`, `DENY_NETWORKS` | No | Limit who can call the API. Deny wins |
+| `STRIPE_MERCHANT_ID`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | No | Lets one workspace use Stripe Checkout with a **test** key |
+| `WEBHOOK_URL`, `WEBHOOK_MERCHANT_ID`, `WEBHOOK_SECRET` | No | Older single destination. Use the Webhooks page instead |
 
-- The server SDK now supports sandbox and stripe methods. Call orders.create, then payments.create with order_id, matching amount, currency and method. For Stripe, open checkout_url. Query the payment server-side after provider confirmation. Old JWT, raw card, tokenization, UPI, QR and simulated crypto flows are retired. Rebuild SDK clients. The old standalone checkout script is no longer served.
-- Mobile helpers only open validated hosted checkout URLs. They never report successful payment. The WooCommerce example is disabled by default. Define NEXUSPAY_API as the HTTPS API base ending in /api/v1 and configure its private credentials to try test checkout. Orders remain pending. The local Node demo requires the SDK build and server-only NEXUS_ID, NEXUS_SECRET and optional NEXUS_API. Run npm ci and npm start from demo-store and use localhost:4001.
-- For Kubernetes supply backend-secrets with DATABASE_URL and optional provider settings, postgres-secrets with POSTGRES_USER, POSTGRES_PASSWORD and POSTGRES_DB, and grafana-secrets with admin-password. Match database credentials to the volume. Rotate any credentials previously checked into repository history. Anonymous Grafana access is disabled. Configure HTTPS, ingress restrictions, external secrets, network policies and reviewed image pins before shared use.
+## Roles
 
-## Verification
+A person can belong to several workspaces, with a different role in each.
 
-Use a disposable PostgreSQL database ending in _test and a dedicated Redis index for integration tests. From nexuspay-backend with those variables exported run `python -m pip install pytest` and `python -m pytest -q`. No Stripe credentials are needed. The provider request is mocked and local signature checks exercise the actual Stripe library. In nexuspay-frontend run `npm run lint && npm test && npm run build`. In nexuspay-sdk run `npm ci && npm run build && node smoke.mjs` with the local API listening on 4100. The smoke check creates a synthetic merchant and test records.
+| | Read payments | Sell and refund | Payouts, plans, audit log | API keys and webhooks | Team, risk, settings |
+|---|---|---|---|---|---|
+| Viewer | Yes | | | | |
+| Support | Yes | Yes | | | |
+| Finance | Yes | Yes | Yes | | |
+| Developer | Yes | Yes | | Yes | |
+| Admin | Yes | Yes | Yes | Yes | Yes |
+| Owner | Yes | Yes | Yes | Yes | Yes, and can manage other owners |
 
-For a repeatable desktop and mobile smoke test install Python Playwright and Chromium with `python -m pip install playwright` and `python -m playwright install chromium`. Run `python nexuspay-frontend/smoke.py` against the local sandbox. WEB_PORT defaults to 3000. CHROMIUM_PATH can select an existing browser. The test creates a synthetic merchant, captures and refunds a sandbox payment, checks every dashboard route and signs out.
+`python manage.py promote you@example.com` lets an operator see and suspend workspaces. It cannot be granted from the website.
+
+## Use the API
+
+Create a key on the API keys page and tick only the scopes it needs. Amounts are whole numbers of the smallest unit, such as paise or cents.
+
+```sh
+curl "$NEXUS_URL/api/v1/payment-links" \
+  -H "Authorization: Bearer $NEXUS_KEY" \
+  -H "Idempotency-Key: order-1042" \
+  -H "Content-Type: application/json" \
+  -d '{"title": "Handwoven stole", "amount": 250000, "currency": "INR"}'
+```
+
+Send the customer to the `url` in the answer. The full reference is at `/api/docs`.
+
+- **Retries:** every write needs an `Idempotency-Key` of 8 to 128 characters. Send the same key and body again and you get the first answer back, not a second payment.
+- **Holds:** payments are held first. Capture all or part within 7 days, or release them. A partial capture releases the rest.
+- **Key rotation:** rolling a key keeps the old secret working for 24 hours.
+- **Older integrations:** HTTP Basic with the workspace id and secret still works.
+
+### Test payment methods
+
+| `instrument` | What happens |
+|---|---|
+| `card_visa`, `card_mastercard`, `card_rupay` | Succeeds |
+| `card_3ds` | Asks for a bank code. Use 123456 |
+| `card_declined`, `card_insufficient_funds`, `card_expired` | Fails for that reason |
+| `card_disputed` | Succeeds, then the customer disputes it |
+
+UPI, netbanking and wallet methods are listed on the checkout page and in the API reference.
+
+### Webhooks
+
+Add an https address on the Webhooks page. Every delivery carries `NexusPay-Signature: t=<time>,v1=<signature>`. Check it before you trust the body:
+
+```ts
+import { constructEvent } from "nexuspay-sdk";
+
+const event = constructEvent(rawBody, request.headers["nexuspay-signature"], secret);
+if (event.type === "link.paid") ship(event.data.reference);
+```
+
+A failed delivery is tried 8 times over about a day. The same event can arrive twice, so skip an `id` you have handled. Redirects back to your site are not proof of payment. Only the webhook or the API is.
+
+## Stripe in test mode
+
+Set the three `STRIPE_` values, then register `POST /api/v1/stripe/events` in Stripe for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `charge.refunded` and the `charge.dispute` events. The gateway checks the signature, the amount and the currency before it marks anything as paid. Refund these payments and answer their disputes in the Stripe dashboard.
+
+## Test it
+
+```sh
+cd nexuspay-backend && python -m pytest -q     # needs DATABASE_URL ending in _test
+cd nexuspay-frontend && npm run lint && npm test && npm run build
+cd nexuspay-sdk && npm run build && node smoke.mjs      # needs the API on port 4100
+python nexuspay-frontend/smoke.py              # needs Playwright and the site on WEB_PORT
+docker compose exec backend python reconcile.py         # compares the ledger with the payments
+```
+
+GitHub Actions runs all of these, plus dependency audits, on every push to `main`.
+
+## Upgrading
+
+Migrations run when the API starts and are applied once. Merchants from the previous version keep their sign-in, API secret, payments and balances, and become the owner of their workspace. Take a backup first. The `prisma` folder describes a retired version and is not used.

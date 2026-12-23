@@ -1,0 +1,426 @@
+import { useMemo, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Download, Plus } from "lucide-react";
+import {
+  CURRENCIES,
+  api,
+  minor,
+  money,
+  useLoad,
+  when,
+  type Customer,
+  type Instrument,
+  type Page,
+  type Payment,
+} from "../lib/api";
+import {
+  Action,
+  Button,
+  CopyText,
+  Dialog,
+  Empty,
+  Field,
+  Form,
+  Load,
+  Notice,
+  Pager,
+  Select,
+  Status,
+  Table,
+  text,
+  toast,
+  type Column,
+} from "../ui/kit";
+import { Head, useMe } from "./Shell";
+
+const TESTS: [string, string][] = [
+  ["card_visa", "Visa card, pays"],
+  ["card_rupay", "RuPay card, pays"],
+  ["card_mastercard", "Mastercard, pays"],
+  ["wallet_test", "Wallet, pays"],
+  ["upi_success", "UPI, pays (INR only)"],
+  ["upi_failure", "UPI, declined (INR only)"],
+  ["card_declined", "Visa card, declined"],
+  ["card_insufficient_funds", "Mastercard, not enough money"],
+  ["card_expired", "Visa card, expired"],
+  ["card_disputed", "Visa card, disputed after payment"],
+];
+const REASONS: Record<string, string> = {
+  card_declined: "The card was declined",
+  insufficient_funds: "Not enough money in the account",
+  expired_card: "The card has expired",
+  payer_declined: "Declined in the UPI app",
+  authentication_failed: "The bank code was wrong or too late",
+  blocked_by_risk: "Blocked by your risk rules",
+};
+export const reason = (code: string) => REASONS[code] ?? code.replaceAll("_", " ");
+const RISKS: Record<string, string> = {
+  blocklist: "On your blocklist",
+  many_attempts: "Many attempts in an hour",
+  repeated_declines: "Several declined attempts",
+  large_amount: "Large amount",
+};
+export const risk = (code: string) => RISKS[code] ?? code.replaceAll("_", " ");
+
+export const way = (i: Instrument | null, method = "sandbox") =>
+  i?.brand ? `${i.brand} ${i.last4 ?? i.vpa ?? ""}`.trim() : method === "stripe" ? "Stripe test" : "Test payment";
+
+export const PAYMENT_COLUMNS: Column<Payment>[] = [
+  { head: "Amount", cell: (p) => <Link to={`/payments/${p.id}`}>{money(p.amount, p.currency)}</Link> },
+  { head: "State", cell: (p) => <Status of={p.status} /> },
+  { head: "Paid with", cell: (p) => way(p.instrument, p.method) },
+  { head: "Customer", cell: (p) => p.payer_email ?? <span className="soft">Not given</span> },
+  { head: "When", cell: (p) => when(p.created_at), end: true },
+];
+
+export function NewPayment({ onClose }: { onClose: () => void }) {
+  const { me } = useMe();
+  const go = useNavigate();
+  const people = useLoad<Page<Customer>>("customers");
+  const [method, setMethod] = useState("sandbox");
+  return (
+    <Dialog title="New test payment" onClose={onClose}>
+      <Form
+        submit="Continue"
+        onSubmit={async (data, key) => {
+          const amount = minor(data.get("amount"));
+          const currency = text(data, "currency");
+          const order = await api<{ id: string }>("orders", { amount, currency }, key + "-order");
+          const payment = await api<Payment & { checkout_url?: string }>(
+            "payments",
+            {
+              order_id: order.id,
+              amount,
+              currency,
+              method,
+              description: text(data, "description") || null,
+              ...(method === "sandbox" && {
+                instrument: text(data, "instrument"),
+                capture: data.get("hold") ? "manual" : "automatic",
+                customer_id: text(data, "customer") || null,
+              }),
+            },
+            key + "-pay",
+          );
+          if (payment.checkout_url) location.assign(payment.checkout_url);
+          else go(`/payments/${payment.id}`);
+        }}
+      >
+        <div className="pair">
+          <Field label="Amount" name="amount" inputMode="decimal" placeholder="250.00" required autoFocus />
+          <Select label="Currency" name="currency" options={CURRENCIES} />
+        </div>
+        <Field label="What is it for?" name="description" maxLength={200} />
+        {me.stripe && (
+          <Select
+            label="Send it through"
+            value={method}
+            onChange={(e) => setMethod(e.target.value)}
+            options={[
+              ["sandbox", "NexusPay simulator"],
+              ["stripe", "Your Stripe test account"],
+            ]}
+          />
+        )}
+        {method === "sandbox" && (
+          <>
+            <Select label="Test instrument" name="instrument" options={TESTS} />
+            <Select
+              label="Customer"
+              name="customer"
+              options={[["", "No customer"], ...(people.data?.items ?? []).map((c) => [c.id, c.name] as [string, string])]}
+            />
+            <label className="check">
+              <input type="checkbox" name="hold" defaultChecked />
+              <span>
+                Hold the money first
+                <small>You capture it later, within 7 days.</small>
+              </span>
+            </label>
+          </>
+        )}
+      </Form>
+    </Dialog>
+  );
+}
+
+export function Payments() {
+  const { can } = useMe();
+  const [params, setParams] = useSearchParams();
+  const [creating, setCreating] = useState(false);
+  const page = Number(params.get("page")) || 1;
+  const query = new URLSearchParams([...params].filter(([, v]) => v));
+  const load = useLoad<Page<Payment>>("payments?" + query);
+  const filtered = ["q", "status", "currency"].some((name) => params.get(name));
+  function set(name: string, value: string) {
+    const next = new URLSearchParams(params);
+    if (value) next.set(name, value);
+    else next.delete(name);
+    if (name !== "page") next.delete("page");
+    setParams(next, { replace: name !== "page" });
+  }
+  return (
+    <>
+      <Head title="Payments" card={{ brand: "RuPay", number: "4829 1036 7750 2499" }}>
+        <div className="row">
+          {can("payments:write") && (
+            <Button tone="primary" onClick={() => setCreating(true)}>
+              <Plus size={18} />
+              New payment
+            </Button>
+          )}
+          <a className="btn plain" href="/api/v1/exports/payments.csv" download>
+            <Download size={18} />
+            Export CSV
+          </a>
+        </div>
+      </Head>
+      <div className="sheet">
+        <form
+          className="filters"
+          role="search"
+          key={params.get("q")}
+          onSubmit={(e) => {
+            e.preventDefault();
+            set("q", text(new FormData(e.currentTarget), "q"));
+          }}
+        >
+          <Field label="Search" name="q" type="search" defaultValue={params.get("q") ?? ""} placeholder="Email, id or description" />
+          <Select
+            label="State"
+            value={params.get("status") ?? ""}
+            onChange={(e) => set("status", e.target.value)}
+            options={[
+              ["", "Any"],
+              ["CAPTURED", "Paid"],
+              ["AUTHORIZED", "On hold"],
+              ["PARTIAL", "Partly refunded"],
+              ["REFUNDED", "Refunded"],
+              ["FAILED", "Failed"],
+              ["VOIDED", "Released"],
+              ["REQUIRES_ACTION", "Needs bank code"],
+              ["PENDING", "Waiting"],
+            ]}
+          />
+          <Select
+            label="Currency"
+            value={params.get("currency") ?? ""}
+            onChange={(e) => set("currency", e.target.value)}
+            options={[["", "Any"], ...CURRENCIES]}
+          />
+          <Button type="submit">Search</Button>
+        </form>
+        <Load from={load}>
+          {(data) =>
+            data.items.length ? (
+              <>
+                <Table caption="Payments" rows={data.items} id={(p) => p.id} columns={PAYMENT_COLUMNS} />
+                <Pager page={page} more={data.has_more} go={(n) => set("page", String(n))} />
+              </>
+            ) : filtered ? (
+              <Empty title="No payments match">
+                <Button onClick={() => setParams({})}>Clear filters</Button>
+              </Empty>
+            ) : (
+              <Empty title="No payments yet">
+                <p>Create a test payment, or share a payment link and pay it yourself.</p>
+              </Empty>
+            )
+          }
+        </Load>
+      </div>
+      {creating && <NewPayment onClose={() => setCreating(false)} />}
+    </>
+  );
+}
+
+type Refund = { id: string; amount: number; reason: string; created_at: string };
+type Timeline = {
+  ledger: { kind: string; delta: number; currency: string; created_at: string }[];
+  events: { id: string; kind: string; created_at: string }[];
+};
+const LEDGER: Record<string, string> = {
+  capture: "Money received",
+  refund: "Refunded",
+  dispute: "Held for a dispute",
+  dispute_reversal: "Dispute won, money returned",
+};
+const EVENTS: Record<string, string> = {
+  "payment.created": "Payment started",
+  "payment.captured": "Captured",
+  "payment.failed": "Failed",
+  "payment.voided": "Hold released",
+  "link.paid": "Payment link paid",
+  "invoice.paid": "Invoice paid",
+  "refund.processed": "Refund sent",
+  "dispute.created": "Dispute opened",
+  "dispute.updated": "Dispute updated",
+  "dispute.closed": "Dispute closed",
+};
+
+export function PaymentPage() {
+  const { id } = useParams();
+  const { can } = useMe();
+  const payment = useLoad<Payment>(`payments/${id}`);
+  const history = useLoad<Timeline>(`payments/${id}/timeline`);
+  const refunds = useLoad<Refund[]>(`payments/${id}/refunds`);
+  const [dialog, setDialog] = useState<"capture" | "refund" | null>(null);
+  const p = payment.data;
+  const card = useMemo(
+    () => ({
+      brand: p?.instrument?.brand ?? "NexusPay",
+      number: p?.instrument?.last4 ? `•••• •••• •••• ${p.instrument.last4}` : (p?.instrument?.vpa ?? "Test payment"),
+    }),
+    [p?.instrument],
+  );
+  function refresh() {
+    payment.reload();
+    history.reload();
+    refunds.reload();
+  }
+  if (!p) return <Load from={payment}>{() => null}</Load>;
+  const left = p.captured - p.refunded;
+  const plain = (n: number) => (n / 100).toFixed(2);
+  const sandbox = p.method === "sandbox";
+  return (
+    <>
+      <Head title={`Payment of ${money(p.amount, p.currency)}`} card={card}>
+        <div className="row">
+          <Status of={p.status} />
+          {sandbox && p.status === "AUTHORIZED" && can("payments:write") && (
+            <Button tone="primary" onClick={() => setDialog("capture")}>
+              Capture
+            </Button>
+          )}
+          {sandbox && ["AUTHORIZED", "REQUIRES_ACTION"].includes(p.status) && can("payments:write") && (
+            <Action
+              ask="The customer gets the held money back and you can no longer capture this payment."
+              done="Hold released."
+              run={async () => {
+                await api(`payments/${p.id}/void`, {});
+                refresh();
+              }}
+            >
+              Release hold
+            </Action>
+          )}
+          {sandbox && left > 0 && can("refunds:write") && <Button onClick={() => setDialog("refund")}>Refund</Button>}
+        </div>
+      </Head>
+      {p.decline_code && <Notice tone="bad">{reason(p.decline_code)}.</Notice>}
+      <div className="split">
+        <section className="sheet">
+          <h2>What happened</h2>
+          <Load from={history}>
+            {(t) => (
+              <ol className="timeline">
+                {[
+                  ...t.events.map((e) => ({ at: e.created_at, name: EVENTS[e.kind] ?? e.kind, amount: "" })),
+                  ...t.ledger.map((l) => ({
+                    at: l.created_at,
+                    name: `${LEDGER[l.kind] ?? l.kind} (ledger)`,
+                    amount: `${l.delta > 0 ? "+" : "−"}${money(Math.abs(l.delta), l.currency)}`,
+                  })),
+                ]
+                  .sort((a, b) => a.at.localeCompare(b.at))
+                  .map((line, i) => (
+                    <li key={i}>
+                      <div>
+                        {line.name}
+                        <small style={{ display: "block" }}>{when(line.at)}</small>
+                      </div>
+                      <strong>{line.amount}</strong>
+                    </li>
+                  ))}
+              </ol>
+            )}
+          </Load>
+        </section>
+        <section className="sheet">
+          <h2>Details</h2>
+          <dl className="lines">
+            {(
+              [
+                ["Kept", money(left, p.currency)],
+                ["Captured", money(p.captured, p.currency)],
+                ["Refunded", money(p.refunded, p.currency)],
+                ["Paid with", way(p.instrument, p.method)],
+                ["Customer", p.payer_email ?? "Not given"],
+                ["For", p.description ?? "Not given"],
+                ["Risk", p.risk_reasons.length ? `${p.risk_score} of 100: ${p.risk_reasons.map(risk).join(", ")}` : "Nothing unusual"],
+                ["Started", when(p.created_at)],
+                ["Order", p.order_id],
+              ] as const
+            ).map(([name, value]) => (
+              <div key={name}>
+                <dt>{name}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="row">
+            <CopyText value={p.id} label="Copy payment id" />
+          </div>
+          {!!refunds.data?.length && (
+            <>
+              <h3>Refunds</h3>
+              <dl className="lines">
+                {refunds.data.map((r) => (
+                  <div key={r.id}>
+                    <dt>
+                      {when(r.created_at)}, {r.reason.replaceAll("_", " ")}
+                    </dt>
+                    <dd>{money(r.amount, p.currency)}</dd>
+                  </div>
+                ))}
+              </dl>
+            </>
+          )}
+        </section>
+      </div>
+      {dialog === "capture" && (
+        <Dialog title="Capture payment" onClose={() => setDialog(null)}>
+          <p>Capture less than the full amount if you cannot supply everything. The rest goes back to the customer.</p>
+          <Form
+            submit="Capture payment"
+            onSubmit={async (data, key) => {
+              await api(`payments/${p.id}/capture`, { amount: minor(data.get("amount")) }, key);
+              setDialog(null);
+              toast("Payment captured.");
+              refresh();
+            }}
+          >
+            <Field label={`Amount in ${p.currency}`} name="amount" inputMode="decimal" defaultValue={plain(p.amount)} required />
+          </Form>
+        </Dialog>
+      )}
+      {dialog === "refund" && (
+        <Dialog title="Refund payment" onClose={() => setDialog(null)}>
+          <p>
+            Up to <strong>{money(left, p.currency)}</strong> can go back to the customer. A refund cannot be undone.
+          </p>
+          <Form
+            submit="Confirm refund"
+            onSubmit={async (data, key) => {
+              await api(`payments/${p.id}/refund`, { amount: minor(data.get("amount")), reason: text(data, "reason") }, key);
+              setDialog(null);
+              toast("Sandbox refund recorded.");
+              refresh();
+            }}
+          >
+            <Field label={`Amount in ${p.currency}`} name="amount" inputMode="decimal" defaultValue={plain(left)} required />
+            <Select
+              label="Reason"
+              name="reason"
+              options={[
+                ["requested_by_customer", "The customer asked"],
+                ["duplicate", "Paid twice"],
+                ["fraudulent", "Looks like fraud"],
+              ]}
+            />
+          </Form>
+        </Dialog>
+      )}
+    </>
+  );
+}

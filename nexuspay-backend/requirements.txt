@@ -8,3 +8,4 @@ stripe==15.6.2
 httpx==0.29.0
 email-validator==2.4.0
 prometheus-client==0.27.0
+cryptography==51.0.1

@@ -1,329 +1,149 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import {
-  BrowserRouter,
-  Link,
-  Route,
-  Routes,
-  useLocation,
-} from "react-router-dom";
-import {
-  ArrowDown,
-  ArrowRight,
-  ArrowUpRight,
-  Check,
-  ChevronRight,
-  CodeXml,
-  Fingerprint,
-  Globe2,
-  Layers,
-  Menu,
-  MoveUpRight,
-  ShieldCheck,
-  X,
-  Wifi,
-} from "lucide-react";
-const Workspace = lazy(() => import("./Workspace"));
+import { Component, Suspense, lazy, useEffect, type ComponentType, type ReactNode } from "react";
+import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
+import { ThemeProvider } from "./lib/theme";
+import Landing from "./pages/Landing";
+import { Empty, Toaster } from "./ui/kit";
 
-function Mark() {
-  return (
-    <svg
-      width="36"
-      height="34"
-      viewBox="0 0 40 36"
-      fill="currentColor"
-      aria-hidden="true"
-    >
-      <path d="M0 32 9 4h9l9 14-3 10L14 13 8 32z" />
-      <path d="M16 21 19 11l8 12L33 4h7l-9 28h-8z" />
-    </svg>
-  );
+/** Load one named page from a module only when somebody opens it. */
+function page<M, K extends keyof M>(load: () => Promise<M>, name: K) {
+  return lazy(async () => ({ default: (await load())[name] as ComponentType }));
 }
-function Waves({ count = 55 }: { count?: number }) {
-  return (
-    <svg
-      className="waves"
-      viewBox="0 0 600 400"
-      preserveAspectRatio="none"
-      aria-hidden="true"
-    >
-      {Array.from({ length: count }, (_, i) => (
-        <path
-          key={i}
-          d={`M-10 ${330 + i * 2} C180 ${400 - i * 4} 330 ${420 - i * 6} 434 ${183 + i * 3} S580 ${14 + i * 5} 705 ${50 + i * 6}`}
-        />
-      ))}
-    </svg>
-  );
-}
-function Sculpture() {
-  const scene = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const element = scene.current!;
-    if (
-      !window.matchMedia ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    )
-      return;
-    let frame = 0,
-      x = 0,
-      y = 0;
-    function draw() {
-      const depth = Math.min(window.scrollY / window.innerHeight, 1);
-      element.style.setProperty("--spin", x * 12 + depth * 29 + "deg");
-      element.style.setProperty("--tilt", y * 12 - depth * 24 + "deg");
-      element.style.setProperty("--split", 8 + depth * 7 + "em");
-      frame = 0;
-    }
-    function schedule() {
-      if (!frame) frame = requestAnimationFrame(draw);
-    }
-    function move(e: PointerEvent) {
-      x = e.clientX / window.innerWidth - 0.5;
-      y = e.clientY / window.innerHeight - 0.5;
-      schedule();
-    }
-    window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("pointermove", move);
-    draw();
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", schedule);
-      window.removeEventListener("pointermove", move);
-    };
-  }, []);
-  return (
-    <div className="scene" ref={scene} aria-hidden="true">
-      <div className="orbit" />
-      <div className="orbit second" />
-      <div className="deck">
-        <div className="plastic base">
-          <Waves />
-          <div className="magnetic" />
-        </div>
-        <div className="plastic glass">
-          <Waves count={38} />
-          <span>•••• 1036</span>
-        </div>
-        <div className="plastic top">
-          <Waves count={72} />
-          <div className="cardLogo">
-            <Mark />
-            NexusPay
-          </div>
-          <Wifi className="wireless" />
-          <div className="chip">
-            <i />
-          </div>
-          <div className="digits">••••　 ••••　 ••••　 4829</div>
-          <div className="cardBottom">
-            NEXUS BUSINESS <b>VISA</b>
-          </div>
-        </div>
-      </div>
-      <div className="orb silver" />
-      <div className="orb blue" />
-      <div className="orb small" />
-    </div>
-  );
-}
+const gate = () => import("./pages/Gate");
+const SignIn = page(gate, "SignIn");
+const SignUp = page(gate, "SignUp");
+const Forgot = page(gate, "Forgot");
+const Reset = page(gate, "Reset");
+const Invite = page(gate, "Invite");
+const Checkout = page(() => import("./pages/Checkout"), "default");
+const Shell = page(() => import("./app/Shell"), "default");
+const Home = page(() => import("./app/Home"), "default");
+const payments = () => import("./app/Payments");
+const Payments = page(payments, "Payments");
+const PaymentPage = page(payments, "PaymentPage");
+const sell = () => import("./app/Sell");
+const PaymentLinks = page(sell, "PaymentLinks");
+const Invoices = page(sell, "Invoices");
+const Customers = page(sell, "Customers");
+const Plans = page(sell, "Plans");
+const funds = () => import("./app/Money");
+const Balances = page(funds, "Balances");
+const Disputes = page(funds, "Disputes");
+const Risk = page(funds, "Risk");
+const developers = () => import("./app/Developers");
+const ApiKeys = page(developers, "ApiKeys");
+const Webhooks = page(developers, "Webhooks");
+const Events = page(developers, "Events");
+const people = () => import("./app/People");
+const Team = page(people, "Team");
+const Activity = page(people, "Activity");
+const Admin = page(people, "Admin");
+const account = () => import("./app/Account");
+const Security = page(account, "Security");
+const Settings = page(account, "Settings");
 
-const sections = [
-  {
-    title: "One checkout.",
-    accent: "Two ways to test.",
-    text: "Run a local payment from authorization to refund, or connect a Stripe test account and open a hosted checkout.",
-    icon: Layers,
-  },
-  {
-    title: "Every change,",
-    accent: "on the record.",
-    text: "Follow a payment through its event history. Retry failed webhook deliveries and review captured totals by currency.",
-    icon: CodeXml,
-  },
-  {
-    title: "Private keys.",
-    accent: "Visible controls.",
-    text: "Rotate your API credentials, keep card details on hosted checkout, and protect sign-ins with rate limits and Argon2id password hashing.",
-    icon: Fingerprint,
-  },
-];
-function Landing() {
-  const [open, setOpen] = useState(false);
+const Opening = () => (
+  <div className="loading" role="status">
+    Opening NexusPay
+  </div>
+);
+const Inside = () => (
+  <Suspense fallback={<Opening />}>
+    <Outlet />
+  </Suspense>
+);
+
+function Missing() {
   return (
-    <main className="home">
-      <div className="intro">
-        <header className="wrap">
-          <Link to="/" className="brand">
-            <Mark />
-            NexusPay
-          </Link>
-          <nav className={open ? "open" : ""} onClick={() => setOpen(false)}>
-            <a href="#platform">Platform</a>
-            <a href="#developers">Developers</a>
-            <a href="#security">Security</a>
-          </nav>
-          <div className="navActions">
-            <Link to="/login">Sign in</Link>
-            <Link className="btn dark" to="/register">
-              Get started <ArrowUpRight />
-            </Link>
-            <button
-              aria-label="Toggle navigation"
-              className="mobile"
-              onClick={() => setOpen(!open)}
-            >
-              {open ? <X /> : <Menu />}
-            </button>
-          </div>
-        </header>
-        <div className="hero wrap">
-          <div className="copy">
-            <div className="eyebrow">
-              <span className="dot" /> PAYMENT INFRASTRUCTURE
-            </div>
-            <h1>
-              Payments
-              <br />
-              in <em>motion.</em>
-            </h1>
-            <p>
-              Accept payments, track every transaction, and manage your money
-              from one workspace.
-            </p>
-            <div className="actions">
-              <Link className="btn primary" to="/register">
-                Start building <ArrowRight />
-              </Link>
-              <a href="#developers" className="btn outline">
-                <CodeXml /> Explore API
-              </a>
-            </div>
-          </div>
-          <Sculpture />
-        </div>
-        <div className="heroFoot wrap">
-          <a href="#platform">
-            <span>
-              <ArrowDown size={17} />
-            </span>{" "}
-            Scroll to explore
-          </a>
-          <small>
-            01 <i /> 03
-          </small>
-        </div>
-      </div>
-      <div className="rail">
-        <div className="wrap">
-          {[
-            [Globe2, "4 currencies"],
-            [ShieldCheck, "Hosted checkout"],
-            [Layers, "Real-time ledger"],
-            [CodeXml, "Developer API"],
-          ].map(([Icon, label]) => (
-            <div key={String(label)}>
-              <Icon />
-              {String(label)}
-            </div>
-          ))}
-        </div>
-      </div>
-      {sections.map(({ title, accent, text, icon: Icon }, i) => (
-        <section
-          key={title}
-          id={["platform", "developers", "security"][i]}
-          className="chapter wrap"
-        >
-          <div>
-            <div className="eyebrow">
-              0{i + 1} / {["PLATFORM", "DEVELOPERS", "SECURITY"][i]}
-            </div>
-            <h2>
-              {title}
-              <br />
-              <em>{accent}</em>
-            </h2>
-            <p>{text}</p>
-            {i === 1 ? (
-              <a className="btn primary" href="/api/docs">
-                Read API docs <MoveUpRight />
-              </a>
-            ) : (
-              <Link className="btn dark" to="/register">
-                Get started <ChevronRight />
-              </Link>
-            )}
-          </div>
-          <div className="sample">
-            <Waves />
-            <Icon size={80} strokeWidth={1.2} />
-            {i === 1 ? (
-              <pre>
-                {
-                  'POST /api/v1/orders\n\n{\n  "amount": 2500,\n  "currency": "USD"\n}'
-                }
-              </pre>
-            ) : (
-              <div className="receipt">
-                <span>
-                  <Check />
-                </span>
-                <div>
-                  <strong>
-                    {i === 0 ? "Payment captured" : "Access protected"}
-                  </strong>
-                  <small>
-                    {i === 0 ? "Sandbox example · USD" : "Private API key"}
-                  </small>
-                </div>
-                {i === 0 ? "$25.00" : "••••"}
-              </div>
-            )}
-          </div>
-        </section>
-      ))}
-      <footer className="wrap">
-        <Link to="/" className="brand">
-          <Mark />
-          NexusPay
+    <main className="wrap">
+      <Empty title="This page does not exist">
+        <p>The address may be mistyped, or the page has moved.</p>
+        <Link className="btn primary" to="/">
+          Go to the home page
         </Link>
-        <a href="/api/docs">API reference ↗</a>
-        <Link to="/login">Sign in ↗</Link>
-      </footer>
+      </Empty>
     </main>
   );
 }
+
+class Safety extends Component<{ at: string; children: ReactNode }, { broken: boolean }> {
+  state = { broken: false };
+  static getDerivedStateFromError() {
+    return { broken: true };
+  }
+  componentDidUpdate(before: { at: string }) {
+    if (this.state.broken && before.at !== this.props.at) this.setState({ broken: false });
+  }
+  render() {
+    if (!this.state.broken) return this.props.children;
+    return (
+      <main className="wrap">
+        <Empty title="This page stopped working">
+          <p>Reloading usually fixes it. Nothing you already saved is lost.</p>
+          <button type="button" className="btn primary" onClick={() => location.reload()}>
+            Reload the page
+          </button>
+        </Empty>
+      </main>
+    );
+  }
+}
+
 function Site() {
   const { pathname } = useLocation();
   useEffect(() => {
-    if (!location.hash) document.documentElement.scrollTop = 0;
+    if (pathname === "/") document.title = "NexusPay | Payments you can hold up to the light";
   }, [pathname]);
   return (
-    <Routes>
-      <Route path="/" element={<Landing />} />
-      <Route
-        path="*"
-        element={
-          <Suspense fallback={<div className="loading">Opening NexusPay…</div>}>
-            <Workspace
-              brand={
-                <Link to="/" className="brand">
-                  <Mark />
-                  NexusPay
-                </Link>
-              }
-              art={<Sculpture />}
-            />
-          </Suspense>
-        }
-      />
-    </Routes>
+    <Safety at={pathname}>
+      <Suspense fallback={<Opening />}>
+        <Pages />
+      </Suspense>
+    </Safety>
   );
 }
+const Pages = () => (
+  <Routes>
+    <Route path="/" element={<Landing />} />
+    <Route path="/login" element={<SignIn />} />
+    <Route path="/register" element={<SignUp />} />
+    <Route path="/forgot" element={<Forgot />} />
+    <Route path="/reset" element={<Reset />} />
+    <Route path="/invite" element={<Invite />} />
+    <Route path="/pay/:slug" element={<Checkout />} />
+    <Route element={<Shell />}>
+      <Route element={<Inside />}>
+        <Route path="/dashboard" element={<Home />} />
+        <Route path="/payments" element={<Payments />} />
+        <Route path="/payments/:id" element={<PaymentPage />} />
+        <Route path="/transactions" element={<Navigate to="/payments" replace />} />
+        <Route path="/links" element={<PaymentLinks />} />
+        <Route path="/invoices" element={<Invoices />} />
+        <Route path="/customers" element={<Customers />} />
+        <Route path="/billing" element={<Plans />} />
+        <Route path="/balances" element={<Balances />} />
+        <Route path="/disputes" element={<Disputes />} />
+        <Route path="/risk" element={<Risk />} />
+        <Route path="/developer" element={<ApiKeys />} />
+        <Route path="/webhooks" element={<Webhooks />} />
+        <Route path="/logs" element={<Events />} />
+        <Route path="/team" element={<Team />} />
+        <Route path="/audit" element={<Activity />} />
+        <Route path="/settings" element={<Settings />} />
+        <Route path="/security" element={<Security />} />
+        <Route path="/admin" element={<Admin />} />
+      </Route>
+    </Route>
+    <Route path="*" element={<Missing />} />
+  </Routes>
+);
+
 export default function App() {
   return (
-    <BrowserRouter>
-      <Site />
-    </BrowserRouter>
+    <ThemeProvider>
+      <BrowserRouter>
+        <Site />
+      </BrowserRouter>
+      <Toaster />
+    </ThemeProvider>
   );
 }

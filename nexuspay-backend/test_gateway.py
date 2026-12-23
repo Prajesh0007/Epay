@@ -3,7 +3,6 @@
 import hmac
 import ipaddress
 import json
-import os
 import secrets
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -11,38 +10,12 @@ from contextlib import contextmanager
 from types import SimpleNamespace
 from uuid import uuid4
 
+import core
 import psycopg
 import pytest
 import stripe
-from fastapi.testclient import TestClient
-
-import core
-import main
 import worker
-
-
-@pytest.fixture(scope="session")
-def client():
-    assert os.environ["DATABASE_URL"].endswith("_test")
-    with TestClient(
-        main.app,
-        client=("192.0.2." + str(secrets.randbelow(250) + 1), 4000),
-        headers={"X-Nexus-Request": "1"},
-    ) as c:
-        yield c
-
-
-def send(c, path, body=None, key=None):
-    return c.post(
-        "/api/v1/" + path,
-        json=body or {},
-        headers={"Idempotency-Key": key or str(uuid4())},
-    )
-
-
-def data(r):
-    assert r.status_code == 200, r.text
-    return r.json()["data"]
+from conftest import data, send
 
 
 @pytest.fixture(scope="module")
@@ -65,7 +38,7 @@ def test_session(client, user):
     me, body = user
     with core.pool.connection() as db:
         assert (
-            db.execute("SELECT password_hash FROM merchants WHERE id=%s", (me["id"],))
+            db.execute("SELECT password_hash FROM users WHERE email=%s", (me["email"],))
             .fetchone()["password_hash"]
             .startswith("$argon2id$")
         )
@@ -111,7 +84,7 @@ def test_parallel(client, user):
     p = payment(client)
     url = "payments/" + p["id"]
     assert send(client, url + "/capture", {"amount": 0}).status_code == 422
-    assert send(client, url + "/capture", {"amount": 300}).status_code == 409
+    assert send(client, url + "/capture", {"amount": 1001}).status_code == 409
     with ThreadPoolExecutor(4) as threads:
         results = list(threads.map(lambda _: send(client, url + "/capture"), range(4)))
         assert sorted(r.status_code for r in results) == [200, 409, 409, 409]

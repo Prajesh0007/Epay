@@ -1,23 +1,19 @@
-import { ApiClient } from "../client";
+import { ApiClient, id } from "../client";
+import type { Currency, Order, Page } from "../types";
 
 export class Orders {
   constructor(private client: ApiClient) {}
 
-  async create(
-    params: { amount: number; currency?: string; receipt_id?: string },
-    idempotencyKey?: string,
-  ): Promise<any> {
-    return this.client.request("POST", "/orders", params, idempotencyKey);
+  create(
+    params: { amount: number; currency?: Currency; receipt_id?: string },
+    key?: string,
+  ) {
+    return this.client.post<Order>("/orders", params, key);
   }
-
-  async fetch(orderId: string): Promise<any> {
-    return this.client.request("GET", `/orders/${orderId}`);
+  fetch(orderId: string) {
+    return this.client.get<Order>(`/orders/${id(orderId)}`);
   }
-
-  async list(params?: { page?: number; limit?: number }): Promise<any> {
-    const query = params
-      ? `?page=${params.page || 1}&limit=${params.limit || 20}`
-      : "";
-    return this.client.request("GET", `/orders${query}`);
+  list(query?: { page?: number; limit?: number }) {
+    return this.client.get<Page<Order>>("/orders", query);
   }
 }

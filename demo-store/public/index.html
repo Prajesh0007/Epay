@@ -1,15 +1,15 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Acme Store · Test checkout</title>
+<title>Acme Store test checkout</title>
 <style>
-body{display:grid;place-items:center;background:#eef2ff;min-height:95vh;color:#15183a;font:18px system-ui}
-main{padding:3rem;background:white;box-shadow:0 30px 70px #294af31a;border-radius:26px;max-width:23rem}
-button,input{padding:.9rem;border-radius:15px;border:1px solid #dae1ff;font:inherit}button{margin-top:22px;background:#384fff;color:white;width:100%}
+body{display:grid;place-items:center;background:#e9f1e8;min-height:95vh;color:#0a2b28;font:18px system-ui}
+main{padding:3rem;background:white;border:1px solid #c4d5c9;border-radius:6px;max-width:23rem}
+button,input{padding:.9rem;border-radius:6px;border:1px solid #c4d5c9;font:inherit}button{margin-top:22px;background:#0b5c4c;color:white;width:100%}
 </style>
-<main><small>ACME / TEST STORE</small><h1>Acme Pro Sneakers</h1>
-<p>$129.00 USD per pair</p>
-<form><label>Pairs <input type="number" min="1" max="5" required value="1"></label><button>Open Stripe test checkout →</button></form>
+<main><h1>Acme Pro Sneakers</h1>
+<p>$129.00 a pair</p>
+<form><label>Pairs <input type="number" min="1" max="5" required value="1"></label><button>Open test checkout</button></form>
 <p role="status">Test orders never ship.</p></main>
 <script>
 const form=document.querySelector('form'),input=document.querySelector('input')
@@ -22,7 +22,7 @@ form.onsubmit=async e=>{
  const res=await fetch('/checkout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cart:input.valueAsNumber,attempt})})
  const data=await res.json()
  if(!res.ok)throw Error(data.error)
- if(new URL(data.url).origin!=='https://checkout.stripe.com') throw Error('Invalid checkout URL')
+ if(!['https:','http:'].includes(new URL(data.url).protocol)) throw Error('Invalid checkout URL')
  location.assign(data.url)
  }catch(error){document.querySelector('[role=status]').textContent=error.message}
  finally{form.querySelector('button').disabled=false}

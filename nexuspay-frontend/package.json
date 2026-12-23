@@ -11,12 +11,13 @@
     "test": "vitest run --pool=threads"
   },
   "dependencies": {
-    "@fontsource-variable/manrope": "^5.3.2",
-    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "@fontsource-variable/anek-latin": "^5.3.1",
     "lucide-react": "^1.22.0",
+    "qrcode.react": "^4.2.0",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
-    "react-router-dom": "^7.18.1"
+    "react-router-dom": "^7.18.1",
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.9.1",
@@ -25,14 +26,12 @@
     "@types/node": "^24.13.2",
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
-    "@vitejs/plugin-react": "^6.0.3",
-    "autoprefixer": "^10.5.2",
-    "jsdom": "^29.1.1",
+    "@types/three": "^0.188.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "jsdom": "^31.3.0",
     "oxlint": "^1.71.0",
-    "postcss": "^8.5.16",
-    "tailwindcss": "^3.4.19",
     "typescript": "~6.0.2",
-    "vite": "^8.1.1",
-    "vitest": "^4.1.10"
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
   }
 }
