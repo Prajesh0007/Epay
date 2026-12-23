@@ -1,6 +1,5 @@
 /** The things that appear in scenes. All of them belong to taking a payment. */
 import {
-  BoxGeometry,
   CircleGeometry,
   ConeGeometry,
   CylinderGeometry,
@@ -23,6 +22,7 @@ export type ObjectName =
   | "chip"
   | "coins"
   | "cycle"
+  | "growth"
   | "invoice"
   | "key"
   | "padlock"
@@ -30,7 +30,6 @@ export type ObjectName =
   | "phone"
   | "receipt"
   | "shield"
-  | "shop"
   | "soundbox"
   | "tag"
   | "terminal"
@@ -413,6 +412,7 @@ export const makers: Record<ObjectName, (m: Materials) => Made> = {
     inner.position.y = 0.1;
     group.add(inner);
     group.rotation.z = -0.55;
+    group.scale.setScalar(0.88);
     return { group };
   },
   pass(m) {
@@ -450,21 +450,29 @@ export const makers: Record<ObjectName, (m: Materials) => Made> = {
       }
     return { group };
   },
-  shop(m) {
+  /** A chart built from coins: each stack is taller than the last, and one more coin lands on top. */
+  growth(m) {
     const group = new Group();
-    add(group, new BoxGeometry(1.9, 1.24, 1), m.white, 0, -0.42, 0);
-    add(group, cut(plate(0.5, 0.86, 0.05), 0.05, 0.01), m.night, -0.5, -0.58, 0.51);
-    add(group, cut(plate(0.86, 0.56, 0.05), 0.05, 0.01), m.night, 0.36, -0.42, 0.51);
-    add(group, cut(plate(2.3, 0.12, 0.04), 1.4, 0.02), m.mist, 0, -1.1, 0.1);
-    for (let i = 0; i < 6; i++) {
-      const strip = new CylinderGeometry(0.5, 0.5, 0.35, 28, 1, false, 0, Math.PI / 2).rotateZ(Math.PI / 2);
-      add(group, strip, i % 2 ? m.white : m.cobalt, (i - 2.5) * 0.352, 0.2, 0.42).rotation.x = -Math.PI / 2;
-      add(group, new CylinderGeometry(0.176, 0.176, 0.05, 24).rotateX(Math.PI / 2), i % 2 ? m.white : m.cobalt, (i - 2.5) * 0.352, 0.18, 0.9);
-    }
-    const sign = coin(m, "₹", 0.36);
-    sign.position.set(0, 0.96, 0.3);
-    group.add(sign);
-    return { group, move: (t) => (sign.rotation.y = Math.sin(t * 0.8) * 0.5) };
+    add(group, cut(plate(2.9, 0.86, 0.2), 0.09, 0.03), m.white, 0, -1.02, 0).rotation.x = -Math.PI / 2;
+    const stacks = [1, 3, 4, 7, 10];
+    stacks.forEach((height, s) => {
+      for (let i = 0; i < height; i++) {
+        const one = coin(m, "₹", 0.25, s === 4 ? m.cobalt : [m.white, m.mist, m.cobalt][(i + s) % 3]);
+        one.rotation.set(-Math.PI / 2, 0, i * 1.3);
+        one.position.set((s - 2) * 0.56 + Math.sin(i * 2.3 + s) * 0.018, -0.87 + i * 0.112, Math.cos(i * 1.7) * 0.018);
+        group.add(one);
+      }
+    });
+    const next = coin(m, "₹", 0.25);
+    group.add(next);
+    group.rotation.x = 0.22;
+    return {
+      group,
+      move(t) {
+        next.position.set(1.12, 0.62 + Math.sin(t * 1.5) * 0.06, 0);
+        next.rotation.y = t * 0.9;
+      },
+    };
   },
   tag(m) {
     const group = new Group();

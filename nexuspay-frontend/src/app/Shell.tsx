@@ -3,10 +3,13 @@ import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react
 import {
   Building2,
   ChartLine,
+  ChevronDown,
+  CodeXml,
   CreditCard,
   FileText,
   History,
   KeyRound,
+  LayoutDashboard,
   Link2,
   LogOut,
   Menu,
@@ -29,7 +32,8 @@ import {
 import { api, money, onReauth, useLoad, type Me } from "../lib/api";
 import Stage from "../three/Stage";
 import type { CardFace, ObjectName } from "../three/engine";
-import { Action, Button, Dialog, Field, Form, LookSwitch, Load, Mark, Notice, Seal, Select, message, text, toast } from "../ui/kit";
+import { Avatar, Hint } from "../ui/pictures";
+import { Action, Button, Dialog, Field, Form, LookSwitch, Load, Mark, Notice, Select, message, text, toast } from "../ui/kit";
 
 const Who = createContext<{ me: Me; reload: () => void } | null>(null);
 export function useMe() {
@@ -39,11 +43,13 @@ export function useMe() {
 }
 
 type Item = [path: string, name: string, icon: LucideIcon, permission?: string];
-const NAV: [heading: string, items: Item[]][] = [
+const NAV: [heading: string, icon: LucideIcon, items: Item[]][] = [
   [
     "Payments",
+    CreditCard,
     [
-      ["/dashboard", "Overview", ChartLine],
+      ["/dashboard", "Overview", LayoutDashboard],
+      ["/analytics", "Analytics", ChartLine],
       ["/payments", "Payments", CreditCard],
       ["/links", "Payment links", Link2],
       ["/invoices", "Invoices", FileText],
@@ -54,6 +60,7 @@ const NAV: [heading: string, items: Item[]][] = [
   ],
   [
     "Money",
+    Vault,
     [
       ["/balances", "Balance", Vault],
       ["/disputes", "Disputes", Scale],
@@ -62,6 +69,7 @@ const NAV: [heading: string, items: Item[]][] = [
   ],
   [
     "Developers",
+    CodeXml,
     [
       ["/developer", "API keys", KeyRound, "keys:write"],
       ["/webhooks", "Webhooks", Webhook, "webhooks:write"],
@@ -71,6 +79,7 @@ const NAV: [heading: string, items: Item[]][] = [
   ],
   [
     "Workspace",
+    Settings,
     [
       ["/team", "Team", Users, "team:read"],
       ["/audit", "Activity", History, "audit:read"],
@@ -83,12 +92,15 @@ const NAV: [heading: string, items: Item[]][] = [
 /** Page heading with its own small 3D scene. */
 export function Head({
   title,
+  about,
   children,
   object,
   card,
   total,
 }: {
   title: ReactNode;
+  /** What the page is for. It waits behind a button beside the title. */
+  about?: ReactNode;
   children?: ReactNode;
   /** What stands beside the heading: an object, a payment card, or a shop counter showing a total. */
   object?: ObjectName;
@@ -102,7 +114,10 @@ export function Head({
   return (
     <div className={total ? "head tall panel" : "head panel"}>
       <div>
-        <h1>{title}</h1>
+        <div className="title">
+          <h1>{title}</h1>
+          {about && <Hint>{about}</Hint>}
+        </div>
         {children}
       </div>
       <Stage
@@ -248,8 +263,8 @@ export default function Shell() {
     );
   if (me.must_secure && pathname !== "/security") return <Navigate to="/security" replace />;
   const groups = NAV.map(
-    ([heading, items]) => [heading, items.filter(([, , , need]) => !need || me.permissions.includes(need))] as const,
-  ).filter(([, items]) => items.length);
+    ([heading, icon, items]) => [heading, icon, items.filter(([, , , need]) => !need || me.permissions.includes(need))] as const,
+  ).filter(([, , items]) => items.length);
 
   return (
     <Who.Provider value={{ me, reload: load.reload }}>
@@ -277,7 +292,7 @@ export default function Shell() {
             </button>
           </div>
           <div className="space">
-            <Seal id={me.id} />
+            <Avatar name={me.business_name} />
             {me.workspaces.length > 1 ? (
               <Select
                 label="Workspace"
@@ -307,25 +322,27 @@ export default function Shell() {
             <kbd>Ctrl K</kbd>
           </Button>
           <nav aria-label="Workspace">
-            {groups.map(([heading, items]) => (
-              <div key={heading}>
-                <h2>{heading}</h2>
+            {groups.map(([heading, Group, items]) => (
+              // One group is open at a time, so the menu stays short.
+              <details key={heading} name="rail" open={items.some(([path]) => pathname.startsWith(path))}>
+                <summary>
+                  <Group size={20} aria-hidden="true" />
+                  {heading}
+                  <ChevronDown size={16} aria-hidden="true" />
+                </summary>
                 {items.map(([path, name, Icon]) => (
                   <NavLink key={path} to={path}>
                     <Icon size={18} aria-hidden="true" />
                     {name}
                   </NavLink>
                 ))}
-              </div>
+              </details>
             ))}
             {me.platform_admin && (
-              <div>
-                <h2>Platform</h2>
-                <NavLink to="/admin">
-                  <Building2 size={18} aria-hidden="true" />
-                  All workspaces
-                </NavLink>
-              </div>
+              <NavLink to="/admin">
+                <Building2 size={18} aria-hidden="true" />
+                All workspaces
+              </NavLink>
             )}
           </nav>
           <div className="foot">
@@ -361,7 +378,7 @@ export default function Shell() {
           <Outlet />
         </main>
       </div>
-      {finding && !me.must_secure && <Finder pages={groups.flatMap(([, items]) => items)} onClose={() => setFinding(false)} />}
+      {finding && !me.must_secure && <Finder pages={groups.flatMap(([, , items]) => items)} onClose={() => setFinding(false)} />}
       <Reauth twoFactor={me.two_factor} />
     </Who.Provider>
   );

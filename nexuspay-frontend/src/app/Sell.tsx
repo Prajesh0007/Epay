@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { Plus, QrCode, Trash2 } from "lucide-react";
+import { FileText, Plus, Repeat, Search, Share2, Trash2, Users } from "lucide-react";
 import { CURRENCIES, api, day, minor, money, useLoad, type Customer, type Page, type PayLink } from "../lib/api";
 import {
   Action,
@@ -12,13 +12,14 @@ import {
   Form,
   Load,
   Pager,
-  Seal,
   Select,
   Status,
   Table,
   text,
   toast,
 } from "../ui/kit";
+import { Avatar, Glyph, Meter } from "../ui/pictures";
+import { Countdown } from "./Money";
 import { Head, useMe } from "./Shell";
 
 /** A date field means the end of that day where the person is. */
@@ -223,16 +224,18 @@ function Links({ kind }: { kind: "link" | "invoice" }) {
   const load = useLoad<Page<PayLink>>(`${invoice ? "invoices" : "payment-links"}?page=${page}`);
   const [creating, setCreating] = useState(false);
   const [sharing, setSharing] = useState<PayLink | null>(null);
-  const late = (l: PayLink) => invoice && l.status === "ACTIVE" && !!l.due && new Date(l.due) < new Date();
   const closed = (l: PayLink) => l.status === "ACTIVE" && !!l.expires && new Date(l.expires) < new Date();
   return (
     <>
-      <Head title={invoice ? "Invoices" : "Payment links"} object={invoice ? "invoice" : "phone"}>
-        <p className="soft">
-          {invoice
+      <Head
+        title={invoice ? "Invoices" : "Payment links"}
+        object={invoice ? "invoice" : "phone"}
+        about={
+          invoice
             ? "Bill for one or more items. The customer pays on a page you share."
-            : "Get paid without writing code. Share a link or print its QR code."}
-        </p>
+            : "Get paid without writing code. Share a link or print its QR code."
+        }
+      >
         {can("links:write") && (
           <div>
             <Button tone="primary" onClick={() => setCreating(true)}>
@@ -242,54 +245,48 @@ function Links({ kind }: { kind: "link" | "invoice" }) {
           </div>
         )}
       </Head>
-      <div className="sheet">
+      <div>
         <Load from={load}>
           {(data) =>
             data.items.length ? (
               <>
-                <Table
-                  caption={invoice ? "Invoices" : "Payment links"}
-                  rows={data.items}
-                  id={(l) => l.id}
-                  columns={[
-                    {
-                      head: "Title",
-                      cell: (l) => (
-                        <div>
-                          <strong>{l.title}</strong>
-                          {l.customer_name && <small>{l.customer_name}</small>}
+                <ul className="cards">
+                  {data.items.map((l) => {
+                    const open = l.status === "ACTIVE" && !closed(l);
+                    return (
+                      <li key={l.id} className="sheet">
+                        <div className="row apart">
+                          {invoice ? (
+                            <Glyph icon={FileText} size={56} />
+                          ) : (
+                            <button type="button" className="qr-small" disabled={!open} aria-label={`Show the QR code for ${l.title}`} onClick={() => setSharing(l)}>
+                              <QRCodeSVG value={l.url} size={56} aria-hidden="true" />
+                            </button>
+                          )}
+                          <Status of={closed(l) ? "EXPIRED" : l.status} />
                         </div>
-                      ),
-                    },
-                    {
-                      head: "Amount",
-                      cell: (l) => (
-                        <span>
-                          {l.open_amount ? "Customer chooses" : money(l.amount, l.currency)}
-                          {l.tax > 0 && <small>Includes {money(l.tax, l.currency)} tax</small>}
-                        </span>
-                      ),
-                    },
-                    { head: "State", cell: (l) => <Status of={closed(l) ? "EXPIRED" : l.status} /> },
-                    invoice
-                      ? {
-                          head: "Due",
-                          cell: (l) => (
-                            <span>
-                              {l.due ? day(l.due) : "Not set"}
-                              {late(l) && <small>Overdue</small>}
-                            </span>
-                          ),
-                        }
-                      : { head: "Paid", cell: (l) => `${l.payments_count} ${l.payments_count === 1 ? "time" : "times"}` },
-                    {
-                      head: "Actions",
-                      end: true,
-                      cell: (l) =>
-                        l.status === "ACTIVE" && !closed(l) ? (
+                        <strong className="price">{l.open_amount ? "Any amount" : money(l.amount, l.currency)}</strong>
+                        <span>{l.title}</span>
+                        {invoice ? (
+                          <>
+                            {l.customer_name && (
+                              <span className="person">
+                                <Avatar name={l.customer_name} size={32} />
+                                {l.customer_name}
+                              </span>
+                            )}
+                            {open && l.due && <Countdown to={l.due} days={14} />}
+                          </>
+                        ) : (
+                          <span className="count" title={`Paid ${l.payments_count} ${l.payments_count === 1 ? "time" : "times"}`}>
+                            <Users size={18} aria-hidden="true" />
+                            {l.payments_count} paid
+                          </span>
+                        )}
+                        {open && (
                           <div className="row">
-                            <Button tone="quiet" onClick={() => setSharing(l)}>
-                              <QrCode size={17} />
+                            <Button onClick={() => setSharing(l)}>
+                              <Share2 size={17} />
                               Share
                             </Button>
                             {can("links:write") && (
@@ -306,16 +303,17 @@ function Links({ kind }: { kind: "link" | "invoice" }) {
                               </Action>
                             )}
                           </div>
-                        ) : null,
-                    },
-                  ]}
-                />
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
                 <Pager page={page} more={data.has_more} go={setPage} />
               </>
             ) : (
-              <Empty title={invoice ? "No invoices yet" : "No payment links yet"}>
-                <p>{invoice ? "Create one to bill a customer." : "Create one, then open it to see what your customer sees."}</p>
-              </Empty>
+              <div className="sheet">
+                <Empty title={invoice ? "No invoices yet" : "No payment links yet"} />
+              </div>
             )
           }
         </Load>
@@ -359,8 +357,7 @@ export function Discounts() {
     c.expires && new Date(c.expires) < new Date() ? "EXPIRED" : !c.active ? "PAUSED" : c.max_uses === c.uses ? "USED_UP" : "ACTIVE";
   return (
     <>
-      <Head title="Discounts" object="tag">
-        <p className="soft">Codes your customers can type at checkout, on links and invoices that accept them.</p>
+      <Head title="Discounts" object="tag" about="Codes your customers can type at checkout, on links and invoices that accept them.">
         {can("links:write") && (
           <div>
             <Button tone="primary" onClick={() => setAdding(true)}>
@@ -370,50 +367,52 @@ export function Discounts() {
           </div>
         )}
       </Head>
-      <div className="sheet">
+      <div>
         <Load from={load}>
           {(rows) =>
             rows.length ? (
-              <Table
-                caption="Discount codes"
-                rows={rows}
-                id={(c) => c.id}
-                columns={[
-                  { head: "Code", cell: (c) => <strong>{c.code}</strong> },
-                  {
-                    head: "Takes off",
-                    cell: (c) => (
-                      <span>
-                        {c.percent ? `${c.percent}%` : money(c.amount!, c.currency!)}
-                        {c.min_amount > 0 && <small>From {(c.min_amount / 100).toFixed(2)} upwards</small>}
-                      </span>
-                    ),
-                  },
-                  { head: "Used", cell: (c) => (c.max_uses ? `${c.uses} of ${c.max_uses}` : `${c.uses} ${c.uses === 1 ? "time" : "times"}`) },
-                  { head: "Ends", cell: (c) => (c.expires ? day(c.expires) : "Never") },
-                  { head: "State", cell: (c) => <Status of={state(c)} /> },
-                  {
-                    head: "Actions",
-                    end: true,
-                    cell: (c) =>
-                      can("links:write") ? (
-                        <Action
-                          tone="quiet"
-                          run={async () => {
-                            await api(`coupons/${c.id}/${c.active ? "pause" : "resume"}`, {});
-                            load.reload();
-                          }}
-                        >
-                          {c.active ? "Pause" : "Resume"}
-                        </Action>
-                      ) : null,
-                  },
-                ]}
-              />
+              <ul className="cards">
+                {rows.map((c) => {
+                  const at = state(c);
+                  return (
+                    <li key={c.id} className="ticket" data-off={at !== "ACTIVE"}>
+                      <div>
+                        <strong>{c.percent ? `${c.percent}%` : money(c.amount!, c.currency!).replace(".00", "")}</strong>
+                        off
+                      </div>
+                      <div>
+                        <div className="row apart">
+                          <code>{c.code}</code>
+                          <Status of={at} />
+                        </div>
+                        {c.max_uses ? (
+                          <Meter value={c.uses} max={c.max_uses} label={`${c.uses} of ${c.max_uses} uses`} />
+                        ) : null}
+                        <small>
+                          {c.max_uses ? `${c.uses} of ${c.max_uses} used` : `${c.uses} used`}
+                          {c.min_amount > 0 && `, from ${(c.min_amount / 100).toFixed(0)}`}
+                          {c.expires && `, until ${day(c.expires)}`}
+                        </small>
+                        {can("links:write") && (
+                          <Action
+                            tone="quiet"
+                            run={async () => {
+                              await api(`coupons/${c.id}/${c.active ? "pause" : "resume"}`, {});
+                              load.reload();
+                            }}
+                          >
+                            {c.active ? "Pause" : "Resume"}
+                          </Action>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
             ) : (
-              <Empty title="No discount codes yet">
-                <p>Create one, then tick “Accept discount codes” on a payment link.</p>
-              </Empty>
+              <div className="sheet">
+                <Empty title="No discount codes yet" />
+              </div>
             )
           }
         </Load>
@@ -475,8 +474,7 @@ export function Customers() {
   const load = useLoad<Page<Customer>>(`customers?page=${page}&q=${encodeURIComponent(q)}`);
   return (
     <>
-      <Head title="Customers" object="wallet">
-        <p className="soft">People are added when they pay a link or invoice. You can also add them yourself.</p>
+      <Head title="Customers" object="wallet" about="People are added when they pay a link or invoice. You can also add them yourself.">
         {can("customers:write") && (
           <div>
             <Button tone="primary" onClick={() => setAdding(true)}>
@@ -496,8 +494,10 @@ export function Customers() {
             setQ(text(new FormData(e.currentTarget), "q"));
           }}
         >
-          <Field label="Search" name="q" type="search" placeholder="Name or email" maxLength={80} />
-          <Button type="submit">Search</Button>
+          <Field label="Search" hideLabel name="q" type="search" defaultValue={q} placeholder="Name or email" maxLength={80} />
+          <Button type="submit" aria-label="Search">
+            <Search size={18} />
+          </Button>
         </form>
         <Load from={load}>
           {(data) =>
@@ -512,7 +512,7 @@ export function Customers() {
                       head: "Name",
                       cell: (c) => (
                         <div className="person">
-                          <Seal id={c.id} size={34} />
+                          <Avatar name={c.name} />
                           <div>
                             <strong>{c.name}</strong>
                             <small>{c.email}</small>
@@ -520,15 +520,24 @@ export function Customers() {
                         </div>
                       ),
                     },
-                    { head: "Phone", cell: (c) => c.phone ?? <span className="soft">Not given</span> },
-                    { head: "Payments", cell: (c) => c.payments },
+                    {
+                      head: "Payments",
+                      cell: (c) => (
+                        <span className="dots" title={`${c.payments} ${c.payments === 1 ? "payment" : "payments"}`}>
+                          {Array.from({ length: Math.min(10, c.payments) }, (_, i) => (
+                            <i key={i} />
+                          ))}
+                          {c.payments}
+                        </span>
+                      ),
+                    },
                     {
                       head: "Spent",
                       end: true,
                       cell: (c) =>
                         Object.entries(c.spent)
                           .map(([currency, n]) => money(n, currency))
-                          .join(", ") || <span className="soft">Nothing yet</span>,
+                          .join(", ") || <span className="soft">–</span>,
                     },
                   ]}
                 />
@@ -587,8 +596,7 @@ export function Plans() {
   }
   return (
     <>
-      <Head title="Plans" object="cycle">
-        <p className="soft">Each plan creates an invoice every month or year, which you can then share.</p>
+      <Head title="Plans" object="cycle" about="Each plan creates an invoice every month or year, which you can then share.">
         {can("billing:write") && (
           <div>
             <Button tone="primary" onClick={() => setAdding(true)}>
@@ -598,59 +606,57 @@ export function Plans() {
           </div>
         )}
       </Head>
-      <div className="sheet">
+      <div>
         <Load from={load}>
           {(plans) =>
             plans.length ? (
-              <Table
-                caption="Plans"
-                rows={plans}
-                id={(p) => p.id}
-                columns={[
-                  {
-                    head: "Plan",
-                    cell: (p) => (
-                      <div>
-                        <strong>{p.plan_name}</strong>
-                        {p.customer_name && <small>{p.customer_name}</small>}
-                      </div>
-                    ),
-                  },
-                  { head: "Amount", cell: (p) => `${money(p.amount, p.currency)} ${p.period.toLowerCase()}` },
-                  { head: "State", cell: (p) => <Status of={p.status} /> },
-                  { head: "Next invoice", cell: (p) => (p.status === "ACTIVE" ? day(p.due) : <span className="soft">None</span>) },
-                  {
-                    head: "Actions",
-                    end: true,
-                    cell: (p) =>
-                      can("billing:write") && p.status !== "CANCELED" ? (
-                        <div className="row">
-                          {p.status === "ACTIVE" ? (
-                            <Action tone="quiet" run={act(p, "pause")} done="Plan paused.">
-                              Pause
-                            </Action>
-                          ) : (
-                            <Action tone="quiet" run={act(p, "resume")} done="Plan resumed.">
-                              Resume
-                            </Action>
-                          )}
-                          <Action
-                            tone="quiet"
-                            run={act(p, "cancel")}
-                            done="Plan canceled."
-                            ask={`No more invoices will be created for “${p.plan_name}”. This cannot be undone.`}
-                          >
-                            Cancel plan
+              <ul className="cards">
+                {plans.map((p) => (
+                  <li key={p.id} className="sheet">
+                    <div className="row apart">
+                      <Glyph icon={Repeat} tone={p.status === "ACTIVE" ? "" : "none"} size={56} />
+                      <Status of={p.status} />
+                    </div>
+                    <strong className="price">
+                      {money(p.amount, p.currency)}
+                      <small>/{p.period === "Monthly" ? "month" : "year"}</small>
+                    </strong>
+                    <span>{p.plan_name}</span>
+                    {p.customer_name && (
+                      <span className="person">
+                        <Avatar name={p.customer_name} size={32} />
+                        {p.customer_name}
+                      </span>
+                    )}
+                    {p.status === "ACTIVE" && <Countdown to={p.due} days={p.period === "Monthly" ? 31 : 366} />}
+                    {can("billing:write") && p.status !== "CANCELED" && (
+                      <div className="row">
+                        {p.status === "ACTIVE" ? (
+                          <Action run={act(p, "pause")} done="Plan paused.">
+                            Pause
                           </Action>
-                        </div>
-                      ) : null,
-                  },
-                ]}
-              />
+                        ) : (
+                          <Action run={act(p, "resume")} done="Plan resumed.">
+                            Resume
+                          </Action>
+                        )}
+                        <Action
+                          tone="quiet"
+                          run={act(p, "cancel")}
+                          done="Plan canceled."
+                          ask={`No more invoices will be created for “${p.plan_name}”. This cannot be undone.`}
+                        >
+                          Cancel plan
+                        </Action>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
             ) : (
-              <Empty title="No plans yet">
-                <p>Use a plan for rent, memberships or any amount that repeats.</p>
-              </Empty>
+              <div className="sheet">
+                <Empty title="No plans yet" />
+              </div>
             )
           }
         </Load>

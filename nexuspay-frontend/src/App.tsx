@@ -18,6 +18,7 @@ const Invite = page(gate, "Invite");
 const Checkout = page(() => import("./pages/Checkout"), "default");
 const Shell = page(() => import("./app/Shell"), "default");
 const Home = page(() => import("./app/Home"), "default");
+const Analytics = page(() => import("./app/Analytics"), "default");
 const payments = () => import("./app/Payments");
 const Payments = page(payments, "Payments");
 const PaymentPage = page(payments, "PaymentPage");
@@ -117,6 +118,7 @@ const Pages = () => (
     <Route element={<Shell />}>
       <Route element={<Inside />}>
         <Route path="/dashboard" element={<Home />} />
+        <Route path="/analytics" element={<Analytics />} />
         <Route path="/payments" element={<Payments />} />
         <Route path="/payments/:id" element={<PaymentPage />} />
         <Route path="/transactions" element={<Navigate to="/payments" replace />} />

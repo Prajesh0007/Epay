@@ -1,7 +1,25 @@
 import { useState } from "react";
-import { Plus, Send } from "lucide-react";
+import {
+  CircleX,
+  Clock,
+  CreditCard,
+  FileText,
+  KeyRound,
+  LayoutGrid,
+  Link2,
+  Plus,
+  Scale,
+  Send,
+  ShoppingBag,
+  Undo2,
+  UserRound,
+  Webhook,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
 import { api, day, useLoad, when, type Page } from "../lib/api";
 import { Action, Button, Dialog, Empty, Field, Form, Load, Pager, Secret, Status, Table, text, toast } from "../ui/kit";
+import { Glyph, Meter } from "../ui/pictures";
 import { Head, useMe } from "./Shell";
 
 type Key = {
@@ -31,8 +49,7 @@ export function ApiKeys() {
     k.revoked_at ? "Revoked" : k.expires && new Date(k.expires) < new Date() ? "Expired" : "Active";
   return (
     <>
-      <Head title="API keys" object="key">
-        <p className="soft">Give each server its own key with only the access it needs. Keep keys out of browsers and apps.</p>
+      <Head title="API keys" object="key" about="Give each server its own key with only the access it needs. Keep keys out of browsers and apps.">
         <div className="row">
           <Button tone="primary" onClick={() => setAdding(true)}>
             <Plus size={18} />
@@ -43,72 +60,66 @@ export function ApiKeys() {
           </a>
         </div>
       </Head>
-      <div className="sheet">
+      <div>
         <Load from={load}>
-          {({ keys }) =>
+          {({ keys, scopes }) =>
             keys.length ? (
-              <Table
-                caption="API keys"
-                rows={keys}
-                id={(k) => k.id}
-                columns={[
-                  {
-                    head: "Name",
-                    cell: (k) => (
-                      <div>
-                        <strong>{k.name}</strong>
-                        <small>Ends in {k.hint}</small>
+              <ul className="cards">
+                {keys.map((k) => (
+                  <li key={k.id} className="sheet">
+                    <div className="row apart">
+                      <Glyph icon={KeyRound} tone={state(k) === "Active" ? "" : "none"} size={56} />
+                      <span className={`status ${state(k) === "Active" ? "good" : "none"}`}>{state(k)}</span>
+                    </div>
+                    <div>
+                      <strong>{k.name}</strong>
+                      <small>
+                        <code>•••• {k.hint}</code>
+                      </small>
+                    </div>
+                    <div className="stack tight" title={k.scopes.map(scopeName).join("\n")}>
+                      <Meter value={k.scopes.length} max={scopes.length} label={`${k.scopes.length} of ${scopes.length} permissions`} />
+                      <small>
+                        {k.scopes.length} of {scopes.length} permissions
+                      </small>
+                    </div>
+                    <span className="count" title="Last used">
+                      <Clock size={16} aria-hidden="true" />
+                      {k.last_used ? when(k.last_used) : "Never used"}
+                      {k.expires && !k.revoked_at && `, until ${day(k.expires)}`}
+                    </span>
+                    {!k.revoked_at && (
+                      <div className="row">
+                        <Action
+                          ask="You get a new secret. The old one keeps working for 24 hours so you can switch over."
+                          run={async () => {
+                            const row = await api<Key & { secret: string }>(`api-keys/${k.id}/roll`, {});
+                            setSecret({ name: k.name, value: row.secret, rolled: true });
+                            load.reload();
+                          }}
+                        >
+                          Replace
+                        </Action>
+                        <Action
+                          tone="quiet"
+                          ask={`Anything using “${k.name}” stops working at once. This cannot be undone.`}
+                          done="Key revoked."
+                          run={async () => {
+                            await api(`api-keys/${k.id}/revoke`, {});
+                            load.reload();
+                          }}
+                        >
+                          Revoke
+                        </Action>
                       </div>
-                    ),
-                  },
-                  { head: "Access", cell: (k) => <span title={k.scopes.map(scopeName).join("\n")}>{k.scopes.length} scopes</span> },
-                  { head: "Last used", cell: (k) => (k.last_used ? when(k.last_used) : <span className="soft">Never</span>) },
-                  {
-                    head: "State",
-                    cell: (k) => (
-                      <div>
-                        {state(k)}
-                        {k.expires && !k.revoked_at && <small>Until {day(k.expires)}</small>}
-                      </div>
-                    ),
-                  },
-                  {
-                    head: "Actions",
-                    end: true,
-                    cell: (k) =>
-                      k.revoked_at ? null : (
-                        <div className="row">
-                          <Action
-                            tone="quiet"
-                            ask="You get a new secret. The old one keeps working for 24 hours so you can switch over."
-                            run={async () => {
-                              const row = await api<Key & { secret: string }>(`api-keys/${k.id}/roll`, {});
-                              setSecret({ name: k.name, value: row.secret, rolled: true });
-                              load.reload();
-                            }}
-                          >
-                            Replace
-                          </Action>
-                          <Action
-                            tone="quiet"
-                            ask={`Anything using “${k.name}” stops working at once. This cannot be undone.`}
-                            done="Key revoked."
-                            run={async () => {
-                              await api(`api-keys/${k.id}/revoke`, {});
-                              load.reload();
-                            }}
-                          >
-                            Revoke
-                          </Action>
-                        </div>
-                      ),
-                  },
-                ]}
-              />
+                    )}
+                  </li>
+                ))}
+              </ul>
             ) : (
-              <Empty title="No keys yet">
-                <p>Create one to call the API from your server.</p>
-              </Empty>
+              <div className="sheet">
+                <Empty title="No keys yet" />
+              </div>
             )
           }
         </Load>
@@ -164,6 +175,21 @@ export function ApiKeys() {
   );
 }
 
+type Beat = { id: string; tone: string; size: number; text: string };
+/** One mark for each thing that happened. Taller marks took longer, and color shows how it ended. */
+function Pulse({ beats, label, tall }: { beats: Beat[]; label: string; tall?: boolean }) {
+  if (!beats.length) return null;
+  const most = Math.max(1, ...beats.map((b) => b.size));
+  const bad = beats.filter((b) => b.tone === "bad").length;
+  return (
+    <div className={tall ? "pulse tall" : "pulse"} role="img" aria-label={`${label}: ${beats.length} in all, ${bad} failed`}>
+      {beats.map((b) => (
+        <i key={b.id} className={b.tone} title={b.text} style={{ height: `${25 + (b.size / most) * 75}%` }} />
+      ))}
+    </div>
+  );
+}
+
 type Endpoint = { id: string; url: string; events: string[]; enabled: boolean; failures: number };
 type Delivery = {
   id: string;
@@ -192,8 +218,7 @@ export function Webhooks() {
   }
   return (
     <>
-      <Head title="Webhooks" object="soundbox">
-        <p className="soft">NexusPay calls your server when something happens, and tries 8 times if it does not answer.</p>
+      <Head title="Webhooks" object="soundbox" about="NexusPay calls your server when something happens, and tries 8 times if it does not answer.">
         <div className="row">
           <Button tone="primary" onClick={() => setAdding(true)}>
             <Plus size={18} />
@@ -215,52 +240,39 @@ export function Webhooks() {
       <Load from={load}>
         {({ endpoints, deliveries }) => (
           <div className="stack">
-            <section className="sheet">
-              <h2>Endpoints</h2>
-              {endpoints.length ? (
-                <Table
-                  caption="Endpoints"
-                  rows={endpoints}
-                  id={(e) => e.id}
-                  columns={[
-                    { head: "Address", cell: (e) => <code>{e.url}</code> },
-                    { head: "Events", cell: (e) => (e.events.length ? e.events.length : "All") },
-                    {
-                      head: "State",
-                      cell: (e) => (
-                        <div>
-                          {e.enabled ? "On" : "Off"}
-                          {e.failures > 0 && <small>{e.failures} failed in a row</small>}
-                        </div>
-                      ),
-                    },
-                    {
-                      head: "Actions",
-                      end: true,
-                      cell: (e) => (
-                        <div className="row">
-                          <Action tone="quiet" run={change(e, e.enabled ? "disable" : "enable")}>
-                            {e.enabled ? "Turn off" : "Turn on"}
-                          </Action>
-                          <Action
-                            tone="quiet"
-                            ask="This endpoint and its delivery history are deleted. This cannot be undone."
-                            run={change(e, "remove")}
-                            done="Endpoint removed."
-                          >
-                            Remove
-                          </Action>
-                        </div>
-                      ),
-                    },
-                  ]}
-                />
-              ) : (
-                <Empty title="No endpoints yet">
-                  <p>Add the https:// address on your server that should receive events.</p>
-                </Empty>
-              )}
-            </section>
+            {endpoints.length ? (
+              <ul className="cards">
+                {endpoints.map((e) => {
+                  const recent = deliveries.filter((d) => d.url === e.url).slice(0, 24).reverse();
+                  return (
+                    <li key={e.id} className="sheet">
+                      <div className="row apart">
+                        <Glyph icon={Webhook} tone={e.enabled ? "" : "none"} size={56} />
+                        <span className={`status ${!e.enabled ? "none" : e.failures ? "bad" : "good"}`}>{!e.enabled ? "Off" : e.failures ? `${e.failures} failed` : "On"}</span>
+                      </div>
+                      <code>{e.url}</code>
+                      <Pulse label="Recent deliveries" beats={recent.map((d) => ({ id: d.id, tone: d.status === "FAILED" ? "bad" : d.status === "PENDING" ? "warn" : "good", size: d.took_ms ?? 0, text: d.kind }))} />
+                      <small>{e.events.length ? `${e.events.length} kinds of event` : "Every event"}</small>
+                      <div className="row">
+                        <Action run={change(e, e.enabled ? "disable" : "enable")}>{e.enabled ? "Turn off" : "Turn on"}</Action>
+                        <Action
+                          tone="quiet"
+                          ask="This endpoint and its delivery history are deleted. This cannot be undone."
+                          run={change(e, "remove")}
+                          done="Endpoint removed."
+                        >
+                          Remove
+                        </Action>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <div className="sheet">
+                <Empty title="No endpoints yet" />
+              </div>
+            )}
             {!!deliveries.length && (
               <section className="sheet">
                 <div className="row apart">
@@ -374,25 +386,38 @@ export function Requests() {
   const load = useLoad<Page<ApiRequest>>(`api-requests?failed=${failed}${before ? `&before=${before}` : ""}`);
   return (
     <>
-      <Head title="API requests" object="chip">
-        <p className="soft">What your server asked for in the last 7 days. Request bodies are never kept.</p>
-      </Head>
+      <Head title="API requests" object="chip" about="What your server asked for in the last 7 days. Request bodies are never kept." />
       <div className="sheet">
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={failed}
-            onChange={(e) => {
-              setFailed(e.target.checked);
-              setStarts([]);
-            }}
-          />
-          <span>Only requests that failed</span>
-        </label>
+        <div className="chips" role="group" aria-label="Which requests">
+          {(
+            [
+              [false, "All", LayoutGrid],
+              [true, "Failed", CircleX],
+            ] as const
+          ).map(([value, name, Icon]) => (
+            <button
+              type="button"
+              key={name}
+              aria-pressed={failed === value}
+              onClick={() => {
+                setFailed(value);
+                setStarts([]);
+              }}
+            >
+              <Icon size={18} aria-hidden="true" />
+              {name}
+            </button>
+          ))}
+        </div>
         <Load from={load}>
           {({ items, has_more }) =>
             items.length ? (
               <>
+                <Pulse
+                  label="Time each request took, oldest first"
+                  tall
+                  beats={[...items].reverse().map((q) => ({ id: String(q.id), tone: q.status < 400 ? "good" : "bad", size: q.took_ms, text: `${q.method} ${q.path}, ${q.took_ms} ms` }))}
+                />
                 <Table
                   caption="API requests"
                   rows={items}
@@ -403,10 +428,9 @@ export function Requests() {
                       head: "Request",
                       cell: (r) => (
                         <div>
-                          <code>
-                            {r.method} {r.path}
+                          <code title={r.request_id}>
+                            {r.method} {r.path.replace("/api/v1", "")}
                           </code>
-                          <small>{r.request_id}</small>
                         </div>
                       ),
                     },
@@ -422,9 +446,7 @@ export function Requests() {
                 />
               </>
             ) : (
-              <Empty title={failed ? "Nothing failed" : "No requests yet"}>
-                <p>{failed ? "Every request in the last 7 days worked." : "Call the API with one of your keys and it shows up here."}</p>
-              </Empty>
+              <Empty title={failed ? "Nothing failed" : "No requests yet"} />
             )
           }
         </Load>
@@ -433,14 +455,22 @@ export function Requests() {
   );
 }
 
+const EVENT_ICONS: Record<string, LucideIcon> = {
+  order: ShoppingBag,
+  payment: CreditCard,
+  refund: Undo2,
+  link: Link2,
+  invoice: FileText,
+  customer: UserRound,
+  dispute: Scale,
+  webhook: Webhook,
+};
 type Event = { id: string; kind: string; payload: unknown; created_at: string };
 export function Events() {
   const load = useLoad<Event[]>("logs");
   return (
     <>
-      <Head title="Events" object="terminal">
-        <p className="soft">The latest 100 things that happened in this workspace, with the data your webhooks receive.</p>
-      </Head>
+      <Head title="Events" object="terminal" about="The latest 100 things that happened in this workspace, with the data your webhooks receive." />
       <div className="sheet">
         <Load from={load}>
           {(rows) =>
@@ -454,7 +484,10 @@ export function Events() {
                     head: "Event",
                     cell: (e) => (
                       <details>
-                        <summary>{e.kind}</summary>
+                        <summary className="person">
+                          <Glyph icon={EVENT_ICONS[e.kind.split(".")[0]] ?? Zap} size={40} />
+                          <span className="sentence">{e.kind.replace(/[._]/g, " ")}</span>
+                        </summary>
                         <pre className="payload">{JSON.stringify(e.payload, null, 2)}</pre>
                       </details>
                     ),

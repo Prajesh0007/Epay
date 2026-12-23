@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import type { LucideIcon } from "lucide-react";
 import { money } from "../lib/api";
+import { Glyph } from "./pictures";
 
 export type Day = { day: string; captured: number; refunded: number; payments: number; failed: number };
 
@@ -13,7 +15,24 @@ function ceiling(value: number) {
   return power * ([1, 2, 2.5, 5, 10].find((n) => n * power >= value) ?? 10);
 }
 
-/** Money received and refunded per day, on one axis, with a crosshair and a table view. */
+const GHOST = [3, 5, 4, 7, 6, 9, 5, 8, 11, 7, 10, 13, 9, 12, 15, 11, 14, 17, 13, 16];
+/** Pale columns where the chart will be, so an empty workspace shows what is coming. */
+export const GhostChart = () => (
+  <svg className="ghost" viewBox="0 0 400 120" preserveAspectRatio="none" aria-hidden="true">
+    {GHOST.map((h, i) => (
+      <rect key={i} x={i * 20 + 3} y={120 - h * 6} width="14" height={h * 6} rx="4" />
+    ))}
+  </svg>
+);
+
+/** A column whose far end is rounded and whose near end sits flat on the baseline. */
+function column(x: number, from: number, to: number, w: number) {
+  const r = Math.min(4, w / 2, Math.abs(to - from));
+  const turn = to < from ? r : -r;
+  return `M${x} ${from}V${to + turn}Q${x} ${to} ${x + r} ${to}H${x + w - r}Q${x + w} ${to} ${x + w} ${to + turn}V${from}Z`;
+}
+
+/** Money in rises above the line and money out hangs below it, one column a day on one scale. */
 export function Trend({ days, currency }: { days: Day[]; currency: string }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(720);
@@ -28,40 +47,41 @@ export function Trend({ days, currency }: { days: Day[]; currency: string }) {
     return () => watch.disconnect();
   }, []);
 
-  const height = 240;
-  const pad = { top: 16, right: 12, bottom: 26, left: 62 };
-  const top = ceiling(Math.max(...days.map((d) => Math.max(d.captured, d.refunded))));
-  const x = (i: number) => pad.left + (i / Math.max(1, days.length - 1)) * (width - pad.left - pad.right);
-  const y = (v: number) => height - pad.bottom - (v / top) * (height - pad.top - pad.bottom);
-  const line = (key: "captured" | "refunded") =>
-    days.map((d, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(d[key]).toFixed(1)}`).join("");
+  const height = 280;
+  const pad = { top: 28, right: 4, bottom: 30, left: 4 };
+  const most = Math.max(...days.map((d) => d.captured));
+  const least = Math.max(...days.map((d) => d.refunded));
+  const up = ceiling(most);
+  const down = least ? Math.max(least * 1.15, up * 0.08) : 0;
+  const scale = (height - pad.top - pad.bottom) / (up + down);
+  const zero = pad.top + up * scale;
+  const step = (width - pad.left - pad.right) / days.length;
+  const w = Math.min(26, Math.max(3, step * 0.62));
+  const x = (i: number) => pad.left + step * i + (step - w) / 2;
   const short = new Intl.NumberFormat(currency === "INR" ? "en-IN" : "en-US", {
     style: "currency",
     currency,
     notation: "compact",
     maximumFractionDigits: 1,
   });
+  const best = days.findIndex((d) => d.captured === most);
   const ticks = [...new Set([0, Math.floor((days.length - 1) / 2), days.length - 1])];
   const picked = at === null ? null : days[at];
+  const edge = (i: number) => Math.min(width - 24, Math.max(24, x(i) + w / 2));
 
   function point(e: PointerEvent<SVGSVGElement>) {
     const left = e.currentTarget.getBoundingClientRect().left;
-    const share = (e.clientX - left - pad.left) / (width - pad.left - pad.right);
-    setAt(Math.min(days.length - 1, Math.max(0, Math.round(share * (days.length - 1)))));
+    setAt(Math.min(days.length - 1, Math.max(0, Math.floor((e.clientX - left - pad.left) / step))));
   }
-  function step(e: KeyboardEvent) {
-    const move = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
-    if (!move) return;
+  function move(e: KeyboardEvent) {
+    const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (!by) return;
     e.preventDefault();
-    setAt((i) => Math.min(days.length - 1, Math.max(0, (i ?? days.length - 1) + move)));
+    setAt((i) => Math.min(days.length - 1, Math.max(0, (i ?? days.length) + by)));
   }
 
   return (
     <figure className="trend">
-      <div className="legend" aria-hidden="true">
-        <span className="one">Received</span>
-        <span className="two">Refunded</span>
-      </div>
       <div ref={box} className="plot">
         <svg
           width={width}
@@ -71,97 +91,97 @@ export function Trend({ days, currency }: { days: Day[]; currency: string }) {
           aria-label={`Money received and refunded per day in ${currency}. Use the left and right arrow keys to read each day.`}
           onPointerMove={point}
           onPointerLeave={() => setAt(null)}
-          onKeyDown={step}
+          onKeyDown={move}
           onBlur={() => setAt(null)}
         >
-          {[0, 0.5, 1].map((share) => (
-            <g key={share}>
-              <line className="grid" x1={pad.left} x2={width - pad.right} y1={y(top * share)} y2={y(top * share)} />
-              <text x={pad.left - 10} y={y(top * share) + 4} textAnchor="end">
-                {short.format((top * share) / 100)}
-              </text>
+          <line className="grid" x1={0} x2={width} y1={pad.top} y2={pad.top} />
+          <text x={0} y={pad.top - 8}>
+            {short.format(up / 100)}
+          </text>
+          {days.map((d, i) => (
+            <g key={d.day} className={at !== null && at !== i ? "dim" : undefined}>
+              {d.captured > 0 && <path className="bar one" d={column(x(i), zero - 1, zero - Math.max(3, d.captured * scale), w)} />}
+              {d.refunded > 0 && <path className="bar two" d={column(x(i), zero + 1, zero + Math.max(3, d.refunded * scale), w)} />}
             </g>
           ))}
+          <line className="grid" x1={0} x2={width} y1={zero} y2={zero} />
+          {most > 0 && at === null && (
+            <text className="peak" x={edge(best)} y={zero - most * scale - 8} textAnchor="middle">
+              {short.format(most / 100)}
+            </text>
+          )}
           {ticks.map((i) => (
-            <text key={i} x={x(i)} y={height - 6} textAnchor={i === 0 ? "start" : i === days.length - 1 ? "end" : "middle"}>
+            <text key={i} x={i === 0 ? 0 : i === days.length - 1 ? width : x(i)} y={height - 6} textAnchor={i === 0 ? "start" : i === days.length - 1 ? "end" : "middle"}>
               {label(days[i].day)}
             </text>
           ))}
-          <path className="fill" d={`${line("captured")}L${x(days.length - 1)} ${y(0)}L${x(0)} ${y(0)}Z`} />
-          <path className="line two" d={line("refunded")} />
-          <path className="line one" d={line("captured")} />
-          {at !== null && picked && (
-            <g>
-              <line className="cross" x1={x(at)} x2={x(at)} y1={pad.top} y2={height - pad.bottom} />
-              <circle className="dot two" cx={x(at)} cy={y(picked.refunded)} r={5} />
-              <circle className="dot one" cx={x(at)} cy={y(picked.captured)} r={5} />
-            </g>
-          )}
         </svg>
         {at !== null && picked && (
-          <div className="tip" role="status" style={{ left: Math.min(width - 190, Math.max(0, x(at) - 90)) }}>
+          // Beside the column, on whichever side has room, so it never covers what it explains.
+          <div className="tip" role="status" style={{ left: x(at) + w + 202 < width ? x(at) + w + 12 : Math.max(0, x(at) - 202) }}>
             <strong>{label(picked.day)}</strong>
-            <span className="one">Received {money(picked.captured, currency)}</span>
-            <span className="two">Refunded {money(picked.refunded, currency)}</span>
+            <span className="one">{money(picked.captured, currency)} in</span>
+            <span className="two">{money(picked.refunded, currency)} out</span>
             <span>
               {picked.payments} {picked.payments === 1 ? "payment" : "payments"}, {picked.failed} failed
             </span>
           </div>
         )}
       </div>
-      <details>
-        <summary>Show as a table</summary>
-        <div className="table scroll">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Day</th>
-                <th scope="col" className="end">
-                  Received
-                </th>
-                <th scope="col" className="end">
-                  Refunded
-                </th>
-                <th scope="col" className="end">
-                  Payments
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {days
-                .filter((d) => d.payments)
-                .map((d) => (
-                  <tr key={d.day}>
-                    <td data-head="Day">{label(d.day)}</td>
-                    <td data-head="Received" className="end">
-                      {money(d.captured, currency)}
-                    </td>
-                    <td data-head="Refunded" className="end">
-                      {money(d.refunded, currency)}
-                    </td>
-                    <td data-head="Payments" className="end">
-                      {d.payments}
-                    </td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
+      <div className="row apart">
+        <div className="legend">
+          <span className="one">In</span>
+          <span className="two">Out</span>
         </div>
-      </details>
+        <details className="numbers">
+          <summary>Table</summary>
+          <div className="table scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Day</th>
+                  <th scope="col" className="end">
+                    Received
+                  </th>
+                  <th scope="col" className="end">
+                    Refunded
+                  </th>
+                  <th scope="col" className="end">
+                    Payments
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {days
+                  .filter((d) => d.payments)
+                  .map((d) => (
+                    <tr key={d.day}>
+                      <td>{label(d.day)}</td>
+                      <td className="end">{money(d.captured, currency)}</td>
+                      <td className="end">{money(d.refunded, currency)}</td>
+                      <td className="end">{d.payments}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </div>
     </figure>
   );
 }
 
-/** Ranked amounts. Every bar carries its name and value, so one color is enough. */
-export function Bars({ rows }: { rows: { name: string; value: number; text: string }[] }) {
+/** Ranked amounts. Every bar carries its picture, name and value, so one color is enough. */
+export function Bars({ rows }: { rows: { name: string; value: number; text: string; icon: LucideIcon; tone?: string }[] }) {
   const most = Math.max(1, ...rows.map((r) => r.value));
   return (
     <ul className="bars">
       {rows.map((r) => (
         <li key={r.name}>
+          <Glyph icon={r.icon} tone={r.tone} size={46} />
           <span>{r.name}</span>
-          <span className="end">{r.text}</span>
-          <i style={{ width: `${Math.max(1, (r.value / most) * 100)}%` }} />
+          <strong>{r.text}</strong>
+          <i style={{ width: `${Math.max(2, (r.value / most) * 100)}%` }} />
         </li>
       ))}
     </ul>

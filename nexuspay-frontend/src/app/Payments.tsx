@@ -1,6 +1,25 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { Download, Plus } from "lucide-react";
+import {
+  Ban,
+  CalendarX2,
+  Check,
+  CircleX,
+  Clock,
+  Download,
+  Hand,
+  KeyRound,
+  Landmark,
+  LayoutGrid,
+  Plus,
+  Search,
+  ShieldAlert,
+  ShoppingBag,
+  Smartphone,
+  Undo2,
+  WalletMinimal,
+  type LucideIcon,
+} from "lucide-react";
 import {
   CURRENCIES,
   api,
@@ -31,6 +50,7 @@ import {
   toast,
   type Column,
 } from "../ui/kit";
+import { Avatar, Glyph, Journey, Meter, PaidWith, Split, type Stop } from "../ui/pictures";
 import { Head, useMe } from "./Shell";
 
 const TESTS: [string, string][] = [
@@ -53,6 +73,14 @@ const REASONS: Record<string, string> = {
   authentication_failed: "The bank code was wrong or too late",
   blocked_by_risk: "Blocked by your risk rules",
 };
+export const REASON_ICONS: Record<string, LucideIcon> = {
+  card_declined: Ban,
+  insufficient_funds: WalletMinimal,
+  expired_card: CalendarX2,
+  payer_declined: Smartphone,
+  authentication_failed: KeyRound,
+  blocked_by_risk: ShieldAlert,
+};
 export const reason = (code: string) => REASONS[code] ?? code.replaceAll("_", " ");
 const RISKS: Record<string, string> = {
   blocklist: "On your blocklist",
@@ -67,10 +95,31 @@ export const way = (i: Instrument | null, method = "sandbox") =>
 
 const SAMPLE = { brand: "RuPay", number: "4829 1036 7750 2499" };
 export const PAYMENT_COLUMNS: Column<Payment>[] = [
-  { head: "Amount", cell: (p) => <Link to={`/payments/${p.id}`}>{money(p.amount, p.currency)}</Link> },
+  {
+    head: "Payment",
+    cell: (p) => (
+      <Link to={`/payments/${p.id}`} className="person big">
+        <PaidWith i={p.instrument} method={p.method} />
+        <span>
+          {money(p.amount, p.currency)}
+          <span className="hidden-text"> with {way(p.instrument, p.method)}</span>
+        </span>
+      </Link>
+    ),
+  },
+  {
+    head: "Customer",
+    cell: (p) =>
+      p.payer_email ? (
+        <span className="person">
+          <Avatar name={p.payer_email} size={36} />
+          <span>{p.payer_email}</span>
+        </span>
+      ) : (
+        <span className="soft">–</span>
+      ),
+  },
   { head: "State", cell: (p) => <Status of={p.status} /> },
-  { head: "Paid with", cell: (p) => way(p.instrument, p.method) },
-  { head: "Customer", cell: (p) => p.payer_email ?? <span className="soft">Not given</span> },
   { head: "When", cell: (p) => when(p.created_at), end: true },
 ];
 
@@ -145,6 +194,20 @@ export function NewPayment({ onClose }: { onClose: () => void }) {
   );
 }
 
+const STATES: [value: string, name: string, icon: LucideIcon][] = [
+  ["", "All", LayoutGrid],
+  ["CAPTURED", "Paid", Check],
+  ["AUTHORIZED", "On hold", Clock],
+  ["REFUNDED", "Refunded", Undo2],
+  ["FAILED", "Failed", CircleX],
+];
+const RARE: [string, string][] = [
+  ["PARTIAL", "Partly refunded"],
+  ["VOIDED", "Released"],
+  ["REQUIRES_ACTION", "Needs bank code"],
+  ["PENDING", "Waiting"],
+];
+
 export function Payments() {
   const { can } = useMe();
   const [params, setParams] = useSearchParams();
@@ -186,31 +249,33 @@ export function Payments() {
             set("q", text(new FormData(e.currentTarget), "q"));
           }}
         >
-          <Field label="Search" name="q" type="search" defaultValue={params.get("q") ?? ""} placeholder="Email, id or description" />
-          <Select
-            label="State"
-            value={params.get("status") ?? ""}
-            onChange={(e) => set("status", e.target.value)}
-            options={[
-              ["", "Any"],
-              ["CAPTURED", "Paid"],
-              ["AUTHORIZED", "On hold"],
-              ["PARTIAL", "Partly refunded"],
-              ["REFUNDED", "Refunded"],
-              ["FAILED", "Failed"],
-              ["VOIDED", "Released"],
-              ["REQUIRES_ACTION", "Needs bank code"],
-              ["PENDING", "Waiting"],
-            ]}
-          />
+          <Field label="Search" hideLabel name="q" type="search" defaultValue={params.get("q") ?? ""} placeholder="Email, id or description" />
           <Select
             label="Currency"
+            hideLabel
             value={params.get("currency") ?? ""}
             onChange={(e) => set("currency", e.target.value)}
-            options={[["", "Any"], ...CURRENCIES]}
+            options={[["", "All currencies"], ...CURRENCIES]}
           />
-          <Button type="submit">Search</Button>
+          <Select
+            label="Rarer states"
+            hideLabel
+            value={RARE.some(([v]) => v === params.get("status")) ? params.get("status")! : ""}
+            onChange={(e) => set("status", e.target.value)}
+            options={[["", "More states"], ...RARE]}
+          />
+          <Button type="submit" aria-label="Search">
+            <Search size={18} />
+          </Button>
         </form>
+        <div className="chips" role="group" aria-label="State">
+          {STATES.map(([value, name, Icon]) => (
+            <button type="button" key={name} aria-pressed={(params.get("status") ?? "") === value} onClick={() => set("status", value)}>
+              <Icon size={18} aria-hidden="true" />
+              {name}
+            </button>
+          ))}
+        </div>
         <Load from={load}>
           {(data) =>
             data.items.length ? (
@@ -224,7 +289,7 @@ export function Payments() {
               </Empty>
             ) : (
               <Empty title="No payments yet">
-                <p>Create a test payment, or share a payment link and pay it yourself.</p>
+                <p>Make a test payment, or share a link.</p>
               </Empty>
             )
           }
@@ -258,6 +323,28 @@ const EVENTS: Record<string, string> = {
   "dispute.updated": "Dispute updated",
   "dispute.closed": "Dispute closed",
 };
+
+/** The stops a payment makes. A failed or released payment ends its journey early. */
+function journey(p: Payment, t?: Timeline): Stop[] {
+  const at = (kind: string) => {
+    const found = t?.events.find((e) => e.kind === kind);
+    return found && when(found.created_at);
+  };
+  const start: Stop = { icon: ShoppingBag, name: "Started", detail: when(p.created_at), done: true };
+  if (p.status === "FAILED") return [start, { icon: CircleX, name: "Failed", detail: at("payment.failed"), done: true, tone: "bad" }];
+  if (p.status === "VOIDED") return [start, { icon: Undo2, name: "Hold released", detail: at("payment.voided"), done: true, tone: "warn" }];
+  const asked = p.status === "REQUIRES_ACTION";
+  const paid = p.captured > 0;
+  const disputed = t?.events.some((e) => e.kind === "dispute.created");
+  return [
+    start,
+    asked ? { icon: KeyRound, name: "Bank code", done: false } : { icon: Hand, name: "Approved", done: true },
+    { icon: Check, name: "Captured", detail: at("payment.captured"), done: paid },
+    ...(p.refunded ? [{ icon: Undo2, name: "Refund sent", detail: at("refund.processed"), done: true, tone: "coral" }] : []),
+    ...(disputed ? [{ icon: ShieldAlert, name: "Disputed", detail: at("dispute.created"), done: true, tone: "coral" }] : []),
+    { icon: Landmark, name: "Paid out", done: false },
+  ];
+}
 
 export function PaymentPage() {
   const { id } = useParams();
@@ -309,79 +396,88 @@ export function PaymentPage() {
         </div>
       </Head>
       {p.decline_code && <Notice tone="bad">{reason(p.decline_code)}.</Notice>}
+      <section className="sheet">
+        <Journey stops={journey(p, history.data)} />
+      </section>
       <div className="split">
         <section className="sheet">
-          <h2>What happened</h2>
-          <Load from={history}>
-            {(t) => (
-              <ol className="timeline">
-                {[
-                  ...t.events.map((e) => ({ at: e.created_at, name: EVENTS[e.kind] ?? e.kind, amount: "" })),
-                  ...t.ledger.map((l) => ({
-                    at: l.created_at,
-                    name: `${LEDGER[l.kind] ?? l.kind} (ledger)`,
-                    amount: `${l.delta > 0 ? "+" : "−"}${money(Math.abs(l.delta), l.currency)}`,
-                  })),
-                ]
-                  .sort((a, b) => a.at.localeCompare(b.at))
-                  .map((line, i) => (
-                    <li key={i}>
-                      <div>
-                        {line.name}
-                        <small style={{ display: "block" }}>{when(line.at)}</small>
-                      </div>
-                      <strong>{line.amount}</strong>
-                    </li>
-                  ))}
-              </ol>
-            )}
-          </Load>
+          <h2>Where the money is</h2>
+          <Split
+            parts={[
+              { name: "Kept", value: left, text: money(left, p.currency), tone: "brand", icon: WalletMinimal },
+              { name: "Refunded", value: p.refunded, text: money(p.refunded, p.currency), tone: "coral", icon: Undo2 },
+              { name: "Not captured", value: p.amount - p.captured, text: money(p.amount - p.captured, p.currency), tone: "steel", icon: Hand },
+            ].filter((part, i) => !i || part.value > 0)}
+          />
+          <details>
+            <summary>Every step and ledger line</summary>
+            <Load from={history}>
+              {(t) => (
+                <ol className="timeline">
+                  {[
+                    ...t.events.map((e) => ({ at: e.created_at, name: EVENTS[e.kind] ?? e.kind, amount: "" })),
+                    ...t.ledger.map((l) => ({
+                      at: l.created_at,
+                      name: `${LEDGER[l.kind] ?? l.kind} (ledger)`,
+                      amount: `${l.delta > 0 ? "+" : "−"}${money(Math.abs(l.delta), l.currency)}`,
+                    })),
+                  ]
+                    .sort((a, b) => a.at.localeCompare(b.at))
+                    .map((line, i) => (
+                      <li key={i}>
+                        <div>
+                          {line.name}
+                          <small style={{ display: "block" }}>{when(line.at)}</small>
+                        </div>
+                        <strong>{line.amount}</strong>
+                      </li>
+                    ))}
+                </ol>
+              )}
+            </Load>
+          </details>
         </section>
-        <section className="sheet">
-          <h2>Details</h2>
-          <dl className="lines">
-            {(
-              [
-                ["Kept", money(left, p.currency)],
-                ["Captured", money(p.captured, p.currency)],
-                ["Refunded", money(p.refunded, p.currency)],
-                ["Paid with", way(p.instrument, p.method)],
-                ["Customer", p.payer_email ?? "Not given"],
-                ["For", p.description ?? "Not given"],
-                ["Risk", p.risk_reasons.length ? `${p.risk_score} of 100: ${p.risk_reasons.map(risk).join(", ")}` : "Nothing unusual"],
-                ["Started", when(p.created_at)],
-                ["Order", p.order_id],
-              ] as const
-            ).map(([name, value]) => (
-              <div key={name}>
-                <dt>{name}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
-          <div className="row">
-            <CopyText value={p.id} label="Copy payment id" />
+        <section className="sheet about">
+          <div className="person">
+            <PaidWith i={p.instrument} method={p.method} />
+            <strong>{way(p.instrument, p.method)}</strong>
           </div>
+          {p.payer_email && (
+            <div className="person">
+              <Avatar name={p.payer_email} />
+              <strong>{p.payer_email}</strong>
+            </div>
+          )}
+          {p.description && (
+            <div className="person">
+              <Glyph icon={ShoppingBag} />
+              <strong>{p.description}</strong>
+            </div>
+          )}
+          <div className="stack">
+            <div className="row apart">
+              <span>Risk</span>
+              <strong>{p.risk_score} of 100</strong>
+            </div>
+            <Meter value={p.risk_score} label="Risk score" tone={p.risk_score >= 60 ? "coral" : "good"} />
+            {!!p.risk_reasons.length && <small>{p.risk_reasons.map(risk).join(", ")}</small>}
+          </div>
+          <CopyText value={p.id} label="Copy payment id" />
           {!!refunds.data?.length && (
-            <>
-              <h3>Refunds</h3>
-              <dl className="lines">
-                {refunds.data.map((r) => (
-                  <div key={r.id}>
-                    <dt>
-                      {when(r.created_at)}, {r.reason.replaceAll("_", " ")}
-                    </dt>
-                    <dd>{money(r.amount, p.currency)}</dd>
-                  </div>
-                ))}
-              </dl>
-            </>
+            <ul className="stack">
+              {refunds.data.map((r) => (
+                <li key={r.id} className="row apart">
+                  <span title={r.reason.replaceAll("_", " ")}>Refund, {when(r.created_at)}</span>
+                  <strong>−{money(r.amount, p.currency)}</strong>
+                </li>
+              ))}
+            </ul>
           )}
         </section>
       </div>
       {dialog === "capture" && (
         <Dialog title="Capture payment" onClose={() => setDialog(null)}>
-          <p>Capture less than the full amount if you cannot supply everything. The rest goes back to the customer.</p>
+          <p>Take less if you cannot supply everything. The rest goes back.</p>
           <Form
             submit="Capture payment"
             onSubmit={async (data, key) => {

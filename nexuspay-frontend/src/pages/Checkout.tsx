@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { api, day, minor, money, useLoad, type Instrument } from "../lib/api";
 import Stage from "../three/Stage";
+import { PaidWith } from "../ui/pictures";
 import { Button, Field, Form, LookSwitch, Load, Notice, Serial, text } from "../ui/kit";
 
 type Bill = {
@@ -302,13 +303,15 @@ function Pay({ slug, bill }: { slug: string; bill: Bill }) {
                 const ways = Object.entries(bill.instruments).filter(([, w]) => w.type === type);
                 if (!ways.length) return null;
                 return (
-                  <fieldset key={type}>
+                  <fieldset key={type} className="ways">
                     <legend>{heading}</legend>
                     {ways.map(([name, w]) => (
                       <label className="choice" key={name}>
                         <input type="radio" name="instrument" checked={picked === name} onChange={() => setPicked(name)} />
+                        <PaidWith i={w} />
                         <span>
-                          {w.brand} {w.last4 ?? w.vpa}
+                          <span className={w.type === "card" ? "hidden-text" : undefined}>{w.brand} </span>
+                          {w.last4 ?? w.vpa?.split("@")[0]}
                         </span>
                         <small>{OUTCOME[name]}</small>
                       </label>

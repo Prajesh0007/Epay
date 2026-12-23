@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { ArrowDownLeft, Undo2 } from "lucide-react";
+import { ArrowDownLeft, CreditCard, Fingerprint, Gauge, Lock, Network, ScrollText, Undo2, type LucideIcon } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useTheme } from "../lib/theme";
 import Magnet from "../reactbits/Magnet";
@@ -7,23 +7,24 @@ import SpotlightCard from "../reactbits/SpotlightCard";
 import type { ObjectName } from "../three/engine";
 import Stage from "../three/Stage";
 import { LookSwitch, Mark, Notice } from "../ui/kit";
+import { Glyph } from "../ui/pictures";
 
 const STORY = [
   {
     title: "A customer pays",
-    text: "The card, UPI or bank request is checked and scored for risk. The money is put on hold. Nothing has moved yet.",
+    text: "The request is checked and the money is held. Nothing has moved yet.",
   },
   {
     title: "You capture it",
-    text: "Take the full amount or only part of it. A new line joins the ledger, and lines there can never be edited or deleted.",
+    text: "Take all of it, or only part.",
   },
   {
     title: "You refund some",
-    text: "Send back any amount up to what you captured. Two people pressing refund at once still refund it once.",
+    text: "Send back any amount. Pressing twice still refunds once.",
   },
   {
     title: "You settle the rest",
-    text: "After 48 hours, cleared money is grouped into one payout for each currency, with every payment listed inside it.",
+    text: "After 48 hours, cleared money leaves in one payout.",
   },
 ];
 const LINES = [
@@ -328,13 +329,13 @@ function Access() {
   );
 }
 
-const FACTS = [
-  ["Card numbers never arrive", "Checkout uses named test cards, and there is no field where a real card number could be typed."],
-  ["Passkeys and two-step sign-in", "Use a passkey or an authenticator app, and require one of them from the whole team."],
-  ["Password check before risky changes", "Creating a key, changing a role or adding a webhook asks for your password again."],
-  ["Hooks cannot reach inside", "Webhook addresses are checked and pinned, so they cannot point at a private network."],
-  ["A log you can trust", "The database refuses to edit or delete lines in the ledger and the activity log."],
-  ["Limits on every door", "Sign-ins, codes, checkout attempts and API calls each have their own limit."],
+const FACTS: [icon: LucideIcon, name: string, text: string][] = [
+  [CreditCard, "No card numbers", "There is no field to type one."],
+  [Fingerprint, "Passkeys", "Sign in with a fingerprint or face."],
+  [Lock, "Checked twice", "Risky changes ask for your password."],
+  [Network, "Closed networks", "Webhooks cannot reach inside."],
+  [ScrollText, "Permanent log", "Ledger lines cannot be edited."],
+  [Gauge, "Limits", "Every door has its own."],
 ];
 
 const CARD = { "--spotlight-card-surface": "var(--glass)", "--spotlight-card-shadow": "var(--cast)" } as CSSProperties;
@@ -411,8 +412,9 @@ export default function Landing() {
           <div className="wrap">
             <h2>Built to be checked</h2>
             <div className="facts">
-              {FACTS.map(([name, text]) => (
+              {FACTS.map(([icon, name, text]) => (
                 <SpotlightCard key={name} theme={night ? "dark" : "light"} spotlightColor={night ? "#a3abff" : "#2b3df0"} intensity={0.35} style={CARD}>
+                  <Glyph icon={icon} size={60} />
                   <h3>{name}</h3>
                   <p>{text}</p>
                 </SpotlightCard>

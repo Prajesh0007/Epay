@@ -343,3 +343,73 @@ def test_request_log(owner, join):
     ]
     assert len(data(owner.get("/api/v1/api-requests?failed=true"))["items"]) == 1
     refused(join("viewer").get("/api/v1/api-requests"), 403)
+
+
+def test_analytics(owner, join, client):
+    coupon = {"code": "TEN", "percent": 10}
+    data(send(owner, "coupons", coupon))
+    link = make_link(owner, allow_codes=True, reusable=True, tax_rate=1800)
+    first = data(pay(link, code="TEN"))
+    data(pay(link))
+    data(pay(link, "upi_success", email="b@example.org"))
+    data(pay(link, "card_declined"))
+    data(pay(make_link(owner), "card_disputed"))
+    make_link(owner)
+    data(send(owner, f"payments/{first['id']}/refund", {"amount": 6200}))
+    plan = {"plan_name": "Rent", "amount": 120000, "currency": "INR"}
+    data(send(owner, "subscriptions", plan | {"interval": "Monthly"}))
+    data(send(owner, "subscriptions", plan | {"interval": "Annually"}))
+    with core.pool.connection() as db:
+        # One earlier payment moves into the period before, with its customer.
+        db.execute(
+            "UPDATE payments SET created_at=now()-interval '40 days' WHERE id=%s",
+            (first["id"],),
+        )
+
+    read = lambda c, **q: data(
+        c.get("/api/v1/analytics", params={"currency": "INR"} | q)
+    )
+    seen = read(owner)
+    now, before = seen["current"], seen["previous"]
+    assert (now["payments"], now["succeeded"], now["failed"], now["disputes"]) == (
+        4,
+        3,
+        1,
+        1,
+    )
+    assert (now["captured"], now["refunded"]) == (118000 * 2 + 100000, 0)
+    assert (now["payers"], now["returning"]) == (2, 1)
+    assert (now["largest"], now["median"], now["tax"]) == (118000, 118000, 36000)
+    assert (now["links"], now["links_paid"]) == (3, 2)
+    assert (before["captured"], before["refunded"], before["discount"]) == (
+        106200,
+        6200,
+        10000,
+    )
+    assert seen["standing"]["monthly"] == 120000 + 10000
+    assert sum(h["payments"] for h in seen["hours"]) == 4
+    assert seen["methods"][0] == {"name": "card", "succeeded": 2, "tried": 3}
+    assert seen["best"][0] == {"email": "a@example.org", "spent": 218000, "payments": 2}
+    # Overview and Analytics never disagree about the same period.
+    overview = data(owner.get("/api/v1/insights", params={"currency": "INR"}))
+    for name in ("payments", "captured", "refunded", "succeeded", "failed"):
+        assert overview["current"][name] == now[name]
+        assert overview["previous"][name] == before[name]
+    # The reader's clock decides the hour.
+    shifted = read(owner, offset=60)["hours"][0]["hour"]
+    assert shifted == (seen["hours"][0]["hour"] + 1) % 24
+    assert read(owner, currency="USD")["current"]["payments"] == 0
+    assert read(join("viewer"))["current"]["payments"] == 4
+    stranger = browser()
+    data(
+        send(
+            stranger,
+            "merchants/signup",
+            {
+                "email": uuid4().hex + "@example.org",
+                "password": uuid4().hex,
+                "business_name": "B",
+            },
+        )
+    )
+    assert read(stranger)["current"]["customers"] == 0

@@ -4,6 +4,7 @@ import { Fingerprint } from "lucide-react";
 import { api, day, useLoad, when } from "../lib/api";
 import { addPasskey } from "../lib/passkey";
 import { Action, Button, CopyText, Dialog, Field, Form, Load, Notice, Table, text, toast } from "../ui/kit";
+import { Avatar, Glyph, Hint } from "../ui/pictures";
 import { Head, useMe } from "./Shell";
 
 type Session = { id: string; created_at: string; last_seen: string; ip: string | null; agent: string; current: boolean };
@@ -122,13 +123,16 @@ function Passkeys() {
   return (
     <section className="sheet">
       <div className="row apart">
-        <h2>Passkeys</h2>
+        <div className="person">
+          <Glyph icon={Fingerprint} size={56} />
+          <h2>Passkeys</h2>
+          <Hint label="About passkeys">Sign in with your fingerprint, face or a security key. A passkey only works on this site, so it cannot be tricked out of you.</Hint>
+        </div>
         <Button tone="primary" onClick={() => setAdding(true)}>
           <Fingerprint size={18} />
           Add a passkey
         </Button>
       </div>
-      <p>Sign in with your fingerprint, face or a security key. A passkey only works on this site, so it cannot be tricked out of you.</p>
       <Load from={load}>
         {(rows) =>
           !!rows.length && (
@@ -188,9 +192,10 @@ export function Security() {
   return (
     <>
       <Head title="Your sign-in" object="padlock">
-        <p className="soft">
-          Signed in as {me.user_name || me.user_email}, {me.user_email}.
-        </p>
+        <span className="person">
+          <Avatar name={me.user_name || me.user_email} />
+          {me.user_email}
+        </span>
       </Head>
       {me.must_secure && (
         <Notice tone="warn">
@@ -273,9 +278,7 @@ export function Settings() {
   const card = useMemo(() => ({ brand: "Visa", number: "•••• •••• •••• 4242", color }), [color]);
   return (
     <>
-      <Head title="Settings" card={card}>
-        <p className="soft">This is what customers see when they pay you.</p>
-      </Head>
+      <Head title="Settings" card={card} about="This is what customers see when they pay you." />
       <section className="sheet">
         <Form
           submit="Save changes"

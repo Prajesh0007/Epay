@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { Link } from "react-router-dom";
+import { ArrowRight, Ban, Check, Clock, Hourglass, Landmark, Scale, ShieldCheck, WalletMinimal } from "lucide-react";
 import { api, day, minor, money, useLoad, type Payment } from "../lib/api";
 import {
   Action,
@@ -16,6 +17,7 @@ import {
   text,
   toast,
 } from "../ui/kit";
+import { Glyph, Meter } from "../ui/pictures";
 import { risk } from "./Payments";
 import { Head, useMe } from "./Shell";
 
@@ -29,8 +31,7 @@ export function Balances() {
   const ready = balance.data?.some((b) => b.available > 0);
   return (
     <>
-      <Head title="Balance" object="coins">
-        <p className="soft">Money clears 48 hours after you capture it. These are simulated funds.</p>
+      <Head title="Balance" object="coins" about="Money clears 48 hours after you capture it. Then you can pay it out. These are simulated funds.">
         {can("settlements:write") && (
           <div>
             <Action
@@ -52,35 +53,38 @@ export function Balances() {
       <Load from={balance}>
         {(rows) =>
           rows.length ? (
-            <div className="halves">
+            <div className="stack">
               {rows.map((b) => (
-                <section className="sheet" key={b.currency}>
-                  <h2>Ready to pay out in {b.currency}</h2>
-                  <div className="sum">
+                <section className="sheet flow" key={b.currency}>
+                  <div>
+                    <Glyph icon={Hourglass} size={60} />
+                    <span>Clearing</span>
+                    <strong>{money(b.clearing, b.currency)}</strong>
+                  </div>
+                  <ArrowRight aria-hidden="true" />
+                  <div className="now">
+                    <Glyph icon={WalletMinimal} tone="solid" size={76} />
+                    <span>Ready</span>
                     <Serial value={money(b.available, b.currency)} />
                   </div>
-                  <dl className="lines">
-                    <div>
-                      <dt>Still clearing</dt>
-                      <dd>{money(b.clearing, b.currency)}</dd>
-                    </div>
-                    <div>
-                      <dt>Held for disputes</dt>
-                      <dd>{money(b.disputed, b.currency)}</dd>
-                    </div>
-                    <div>
-                      <dt>Paid out so far</dt>
-                      <dd>{money(b.paid_out, b.currency)}</dd>
-                    </div>
-                  </dl>
+                  <ArrowRight aria-hidden="true" />
+                  <div>
+                    <Glyph icon={Landmark} size={60} />
+                    <span>Paid out</span>
+                    <strong>{money(b.paid_out, b.currency)}</strong>
+                  </div>
+                  {b.disputed > 0 && (
+                    <p className="notice bad">
+                      <Scale size={19} aria-hidden="true" />
+                      {money(b.disputed, b.currency)} held for disputes
+                    </p>
+                  )}
                 </section>
               ))}
             </div>
           ) : (
             <div className="sheet">
-              <Empty title="No money yet">
-                <p>Capture a payment and it will show up here.</p>
-              </Empty>
+              <Empty title="No money yet" />
             </div>
           )
         }
@@ -95,14 +99,21 @@ export function Balances() {
                 rows={rows}
                 id={(s) => s.id}
                 columns={[
-                  { head: "Amount", cell: (s) => <strong>{money(s.amount, s.currency)}</strong> },
-                  { head: "Payments inside", cell: (s) => s.payments },
-                  { head: "Payout id", cell: (s) => <code>{s.id.slice(0, 8)}</code> },
+                  {
+                    head: "Amount",
+                    cell: (s) => (
+                      <span className="person big">
+                        <Glyph icon={Landmark} />
+                        <strong title={`Payout ${s.id}`}>{money(s.amount, s.currency)}</strong>
+                      </span>
+                    ),
+                  },
+                  { head: "Payments", cell: (s) => s.payments },
                   { head: "Created", cell: (s) => day(s.created_at), end: true },
                 ]}
               />
             ) : (
-              <p className="soft">No payouts yet.</p>
+              <Empty title="No payouts yet" />
             )
           }
         </Load>
@@ -134,64 +145,58 @@ export function Disputes() {
   };
   return (
     <>
-      <Head title="Disputes" object="receipt">
-        <p className="soft">
-          When a cardholder questions a payment, the money is held until the bank decides. Pay with the “disputed” test
-          card to see one.
-        </p>
-      </Head>
-      <div className="sheet">
+      <Head
+        title="Disputes"
+        object="receipt"
+        about="When a cardholder questions a payment, the money is held until the bank decides. Pay with the “disputed” test card to see one."
+      />
+      <div>
         <Load from={load}>
           {(rows) =>
             rows.length ? (
-              <Table
-                caption="Disputes"
-                rows={rows}
-                id={(d) => d.id}
-                columns={[
-                  { head: "Amount", cell: (d) => <Link to={`/payments/${d.payment_id}`}>{money(d.amount, d.currency)}</Link> },
-                  { head: "State", cell: (d) => <Status of={d.status} /> },
-                  { head: "Reason", cell: (d) => (d.reason === "fraudulent" ? "The cardholder did not recognize it" : d.reason.replaceAll("_", " ")) },
-                  {
-                    head: "Answer by",
-                    cell: (d) =>
-                      d.status === "needs_response" && d.evidence_due ? day(d.evidence_due) : <span className="soft">Closed</span>,
-                  },
-                  {
-                    head: "Actions",
-                    end: true,
-                    cell: (d) =>
-                      !can("disputes:write") || d.origin !== "sandbox" ? null : d.status === "needs_response" ? (
-                        <div className="row">
-                          <Button tone="quiet" onClick={() => setAnswering(d)}>
-                            Send evidence
-                          </Button>
-                          <Action
-                            tone="quiet"
-                            ask="The customer keeps the money and the dispute closes. This cannot be undone."
-                            run={act(d, "concede", {})}
-                            done="Dispute accepted."
-                          >
-                            Accept loss
-                          </Action>
-                        </div>
-                      ) : d.status === "under_review" ? (
-                        <div className="row">
-                          <Action tone="quiet" run={act(d, "simulate", { outcome: "won" })} done="Simulated a win.">
-                            Simulate win
-                          </Action>
-                          <Action tone="quiet" run={act(d, "simulate", { outcome: "lost" })} done="Simulated a loss.">
-                            Simulate loss
-                          </Action>
-                        </div>
-                      ) : null,
-                  },
-                ]}
-              />
+              <ul className="cards">
+                {rows.map((d) => (
+                  <li key={d.id} className="sheet">
+                    <div className="row apart">
+                      <Glyph icon={Scale} tone={d.status === "won" ? "good" : "coral"} />
+                      <Status of={d.status} />
+                    </div>
+                    <Link to={`/payments/${d.payment_id}`} className="price">
+                      {money(d.amount, d.currency)}
+                    </Link>
+                    <span>{d.reason === "fraudulent" ? "Cardholder did not recognize it" : d.reason.replaceAll("_", " ")}</span>
+                    {d.status === "needs_response" && d.evidence_due && <Countdown to={d.evidence_due} days={7} />}
+                    {!can("disputes:write") || d.origin !== "sandbox" ? null : d.status === "needs_response" ? (
+                      <div className="row">
+                        <Button tone="primary" onClick={() => setAnswering(d)}>
+                          Send evidence
+                        </Button>
+                        <Action
+                          tone="quiet"
+                          ask="The customer keeps the money and the dispute closes. This cannot be undone."
+                          run={act(d, "concede", {})}
+                          done="Dispute accepted."
+                        >
+                          Accept loss
+                        </Action>
+                      </div>
+                    ) : d.status === "under_review" ? (
+                      <div className="row">
+                        <Action run={act(d, "simulate", { outcome: "won" })} done="Simulated a win.">
+                          Simulate win
+                        </Action>
+                        <Action tone="quiet" run={act(d, "simulate", { outcome: "lost" })} done="Simulated a loss.">
+                          Simulate loss
+                        </Action>
+                      </div>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
             ) : (
-              <Empty title="No disputes">
-                <p>Nobody has questioned a payment.</p>
-              </Empty>
+              <div className="sheet">
+                <Empty title="No disputes" />
+              </div>
             )
           }
         </Load>
@@ -224,11 +229,61 @@ export function Disputes() {
   );
 }
 
+/** Days left, with a bar that empties as the date gets closer. */
+export function Countdown({ to, days: span }: { to: string; days: number }) {
+  const left = Math.ceil((new Date(to).getTime() - Date.now()) / 86400000);
+  return (
+    <div className="countdown" title={day(to)}>
+      <Meter value={Math.max(0, left)} max={span} label={`${left} days left`} tone={left <= 2 ? "coral" : ""} />
+      <small>{left < 0 ? "Overdue" : left === 0 ? "Today" : `${left} ${left === 1 ? "day" : "days"} left`}</small>
+    </div>
+  );
+}
+
 type Rules = { review_at: number; block_at: number; hourly_attempts: number; large_amount: number; blocklist: string[] };
 type Flagged = Pick<
   Payment,
   "id" | "amount" | "currency" | "status" | "payer_email" | "risk_score" | "risk_reasons" | "created_at"
 >;
+
+/** Two handles on one scale. Everything left of the first is allowed, right of the second is blocked. */
+function Zones({ review, block }: { review: number; block: number }) {
+  const [at, setAt] = useState({ review, block });
+  const zones = [
+    { name: "Allow", icon: Check, size: at.review, tone: "good" },
+    { name: "Hold", icon: Clock, size: at.block - at.review, tone: "warn" },
+    { name: "Block", icon: Ban, size: 100 - at.block, tone: "bad" },
+  ];
+  return (
+    <div className="zones">
+      <div aria-hidden="true">
+        {zones.map(({ name, icon: Icon, size, tone }) => (
+          <span key={name} className={tone} style={{ flexGrow: Math.max(size, 0.01) }}>
+            {size > 14 && (
+              <>
+                <Icon size={18} />
+                {name}
+              </>
+            )}
+          </span>
+        ))}
+      </div>
+      {/* The handles push each other, so holding never starts above blocking. */}
+      <label>
+        <span>
+          Hold from <strong>{at.review}</strong>
+        </span>
+        <input type="range" name="review_at" min={1} max={100} value={at.review} onChange={(e) => setAt({ review: +e.target.value, block: Math.max(at.block, +e.target.value) })} />
+      </label>
+      <label>
+        <span>
+          Block from <strong>{at.block}</strong>
+        </span>
+        <input type="range" name="block_at" min={1} max={100} value={at.block} onChange={(e) => setAt({ block: +e.target.value, review: Math.min(at.review, +e.target.value) })} />
+      </label>
+    </div>
+  );
+}
 
 export function Risk() {
   const { can } = useMe();
@@ -237,11 +292,11 @@ export function Risk() {
   const locked = !can("risk:write");
   return (
     <>
-      <Head title="Risk" object="shield">
-        <p className="soft">
-          Every payment gets a score from 0 to 100. Payments in the review range are held instead of captured.
-        </p>
-      </Head>
+      <Head
+        title="Risk"
+        object="shield"
+        about="Every payment gets a score from 0 to 100. Payments in the review range are held instead of captured, and those above it are blocked."
+      />
       <Load from={load}>
         {({ settings: s, flagged }) => (
           <div className="split">
@@ -254,13 +309,23 @@ export function Risk() {
                   id={(p) => p.id}
                   columns={[
                     { head: "Amount", cell: (p) => <Link to={`/payments/${p.id}`}>{money(p.amount, p.currency)}</Link> },
-                    { head: "Score", cell: (p) => p.risk_score },
-                    { head: "Why", cell: (p) => p.risk_reasons.map(risk).join(", ") },
+                    {
+                      head: "Score",
+                      cell: (p) => (
+                        <div className="score" title={p.risk_reasons.map(risk).join(", ")}>
+                          <strong>{p.risk_score}</strong>
+                          <Meter value={p.risk_score} label={`Risk ${p.risk_score}: ${p.risk_reasons.map(risk).join(", ")}`} tone="coral" />
+                        </div>
+                      ),
+                    },
                     { head: "State", cell: (p) => <Status of={p.status} />, end: true },
                   ]}
                 />
               ) : (
-                <p className="soft">Nothing suspicious so far.</p>
+                <div className="calm">
+                  <Glyph icon={ShieldCheck} tone="good" size={72} />
+                  <strong>Nothing suspicious</strong>
+                </div>
               )}
             </section>
             <section className="sheet">
@@ -281,13 +346,10 @@ export function Risk() {
                 }}
               >
                 <fieldset disabled={locked} className="stack">
-                  <div className="pair">
-                    <Field label="Review from" name="review_at" type="number" min={1} max={100} defaultValue={s.review_at} required />
-                    <Field label="Block from" name="block_at" type="number" min={1} max={100} defaultValue={s.block_at} required />
-                  </div>
+                  <Zones review={s.review_at} block={s.block_at} />
                   <Field
                     label="Attempts an hour"
-                    hint="More than this from one person or network adds 60 points."
+                    hint="More from one person adds 60 points."
                     name="hourly_attempts"
                     type="number"
                     min={1}
@@ -297,17 +359,22 @@ export function Risk() {
                   />
                   <Field
                     label="Large amount"
-                    hint="At or above this, in any currency, adds 60 points."
+                    hint="This much or more adds 60 points."
                     name="large_amount"
                     inputMode="decimal"
                     defaultValue={(s.large_amount / 100).toFixed(2)}
                     required
                   />
-                  <div className="field">
-                    <label htmlFor={id}>Blocklist</label>
-                    <textarea id={id} name="blocklist" defaultValue={s.blocklist.join("\n")} />
-                    <small>Emails, email domains or IP addresses, one on each line.</small>
-                  </div>
+                  <details open={!!s.blocklist.length}>
+                    <summary>Blocklist ({s.blocklist.length})</summary>
+                    <div className="field">
+                      <label htmlFor={id} className="hidden-text">
+                        Blocklist
+                      </label>
+                      <textarea id={id} name="blocklist" defaultValue={s.blocklist.join("\n")} />
+                      <small>Emails, domains or IP addresses, one on each line.</small>
+                    </div>
+                  </details>
                 </fieldset>
               </Form>
             </section>

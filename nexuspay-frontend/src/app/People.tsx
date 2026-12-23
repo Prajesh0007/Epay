@@ -1,7 +1,32 @@
 import { useState } from "react";
-import { Check, Minus, UserPlus } from "lucide-react";
+import {
+  Check,
+  Clock,
+  CreditCard,
+  Download,
+  FileText,
+  Fingerprint,
+  History,
+  KeyRound,
+  Landmark,
+  Link2,
+  Lock,
+  MonitorSmartphone,
+  Repeat,
+  Scale,
+  Settings2,
+  ShieldAlert,
+  ShieldCheck,
+  ShieldOff,
+  TicketPercent,
+  UserPlus,
+  Users,
+  Webhook,
+  type LucideIcon,
+} from "lucide-react";
 import { api, day, useLoad, when, type Role } from "../lib/api";
-import { Action, Button, Dialog, Empty, Field, Form, Load, Seal, Secret, Select, Status, Table, message, text, toast } from "../ui/kit";
+import { Action, Button, Dialog, Empty, Field, Form, Load, Secret, Select, Status, Table, message, text, toast } from "../ui/kit";
+import { Avatar, Glyph } from "../ui/pictures";
 import { Head, useMe } from "./Shell";
 
 type Member = {
@@ -38,8 +63,7 @@ export function Team() {
   const editable = (m: Member) => edit && m.id !== me.user_id && (m.role !== "owner" || can("owner"));
   return (
     <>
-      <Head title="Team" object="pass">
-        <p className="soft">Give each person only the access they need. Changes take effect on their next click.</p>
+      <Head title="Team" object="pass" about="Give each person only the access they need. Changes take effect on their next click.">
         {edit && (
           <div>
             <Button tone="primary" onClick={() => setInviting(true)}>
@@ -52,7 +76,10 @@ export function Team() {
       {edit && (
         <section className="sheet">
           <div className="row apart">
-            <h2>Two-step sign-in for everyone</h2>
+            <div className="person">
+              <Glyph icon={ShieldCheck} tone={me.require_two_step ? "good" : ""} size={56} />
+              <h2>Two-step sign-in for everyone</h2>
+            </div>
             <Action
               tone={me.require_two_step ? "plain" : "primary"}
               ask={
@@ -69,84 +96,71 @@ export function Team() {
               {me.require_two_step ? "Stop requiring it" : "Require it"}
             </Action>
           </div>
-          <p className="soft">
-            {me.require_two_step
-              ? "On. Everyone needs a passkey or an authenticator app."
-              : "Off. Each person decides whether to protect their own sign-in."}
-          </p>
         </section>
       )}
       <Load from={load}>
         {({ members, invitations, roles }) => (
           <div className="stack">
-            <section className="sheet">
-              <h2>People</h2>
-              <Table
-                caption="People"
-                rows={members}
-                id={(m) => m.id}
-                columns={[
-                  {
-                    head: "Name",
-                    cell: (m) => (
-                      <div className="person">
-                        <Seal id={m.id} size={36} />
-                        <div>
-                          <strong>
-                            {m.name || m.email}
-                            {m.id === me.user_id && " (you)"}
-                          </strong>
-                          <small>{m.email}</small>
-                        </div>
-                      </div>
-                    ),
-                  },
-                  {
-                    head: "Role",
-                    cell: (m) =>
-                      editable(m) ? (
-                        <Select
-                          label={`Role of ${m.name || m.email}`}
-                          hideLabel
-                          value={m.role}
-                          options={ORDER.filter((r) => r !== "owner" || can("owner")).map((r) => [r, title(r)] as [string, string])}
-                          onChange={async (e) => {
-                            try {
-                              await api(`team/${m.id}/role`, { role: e.target.value });
-                              toast("Role changed.");
-                            } catch (problem) {
-                              toast(message(problem), "bad");
-                            }
-                            load.reload();
-                          }}
-                        />
-                      ) : (
-                        title(m.role)
-                      ),
-                  },
-                  { head: "Two-step sign-in", cell: (m) => (m.two_factor ? "On" : "Off") },
-                  { head: "Last active", cell: (m) => (m.last_seen ? when(m.last_seen) : <span className="soft">Not lately</span>) },
-                  {
-                    head: "Actions",
-                    end: true,
-                    cell: (m) =>
-                      editable(m) ? (
-                        <Action
-                          tone="quiet"
-                          ask={`${m.name || m.email} is signed out of this workspace and loses access at once.`}
-                          done="Removed from the team."
-                          run={async () => {
-                            await api(`team/${m.id}/remove`, {});
-                            load.reload();
-                          }}
-                        >
-                          Remove
-                        </Action>
-                      ) : null,
-                  },
-                ]}
-              />
-            </section>
+            <ul className="cards" aria-label="People">
+              {members.map((m) => (
+                <li key={m.id} className="sheet member">
+                  <div className="row apart">
+                    <Avatar name={m.name || m.email} size={64} />
+                    <span className={`status ${m.two_factor ? "good" : "none"}`} title="Two-step sign-in">
+                      {m.two_factor ? <ShieldCheck size={16} aria-hidden="true" /> : <ShieldOff size={16} aria-hidden="true" />}
+                      <span className="hidden-text">Two-step sign-in </span>
+                      {m.two_factor ? "On" : "Off"}
+                    </span>
+                  </div>
+                  <div>
+                    <strong>
+                      {m.name || m.email}
+                      {m.id === me.user_id && " (you)"}
+                    </strong>
+                    <small>{m.email}</small>
+                  </div>
+                  <span className="count" title="Last active">
+                    <Clock size={16} aria-hidden="true" />
+                    {m.last_seen ? when(m.last_seen) : "Not lately"}
+                  </span>
+                  {editable(m) ? (
+                    <div className="row">
+                      <Select
+                        label={`Role of ${m.name || m.email}`}
+                        hideLabel
+                        value={m.role}
+                        options={ORDER.filter((r) => r !== "owner" || can("owner")).map((r) => [r, title(r)] as [string, string])}
+                        onChange={async (e) => {
+                          try {
+                            await api(`team/${m.id}/role`, { role: e.target.value });
+                            toast("Role changed.");
+                          } catch (problem) {
+                            toast(message(problem), "bad");
+                          }
+                          load.reload();
+                        }}
+                      />
+                      <Action
+                        tone="quiet"
+                        ask={`${m.name || m.email} is signed out of this workspace and loses access at once.`}
+                        done="Removed from the team."
+                        run={async () => {
+                          await api(`team/${m.id}/remove`, {});
+                          load.reload();
+                        }}
+                      >
+                        Remove
+                      </Action>
+                    </div>
+                  ) : (
+                    <span className="count">
+                      <KeyRound size={16} aria-hidden="true" />
+                      {title(m.role)}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
             {!!invitations.length && (
               <section className="sheet">
                 <h2>Waiting for an answer</h2>
@@ -200,9 +214,13 @@ export function Team() {
                         {ORDER.map((r) => (
                           <td key={r}>
                             {roles[r]?.includes(permission) ? (
-                              <Check size={18} aria-label="Yes" />
+                              <span className="spot on">
+                                <Check size={16} aria-label="Yes" />
+                              </span>
                             ) : (
-                              <Minus size={18} aria-label="No" style={{ opacity: 0.35 }} />
+                              <span className="spot">
+                                <span className="hidden-text">No</span>
+                              </span>
                             )}
                           </td>
                         ))}
@@ -262,15 +280,32 @@ type Entry = {
   name: string | null;
   email: string | null;
 };
+const AREAS: Record<string, LucideIcon> = {
+  team: Users,
+  key: KeyRound,
+  password: Lock,
+  two_factor: ShieldCheck,
+  passkey: Fingerprint,
+  sessions: MonitorSmartphone,
+  settings: Settings2,
+  risk: ShieldAlert,
+  payment: CreditCard,
+  payments: Download,
+  settlement: Landmark,
+  link: Link2,
+  invoice: FileText,
+  plan: Repeat,
+  coupon: TicketPercent,
+  webhook: Webhook,
+  dispute: Scale,
+};
 export function Activity() {
   const [before, setBefore] = useState<number[]>([]);
   const last = before.at(-1);
   const load = useLoad<Entry[]>("audit" + (last ? `?before=${last}` : ""));
   return (
     <>
-      <Head title="Activity" object="vault">
-        <p className="soft">Who changed what, and from where. Nobody can edit or delete these lines, not even an owner.</p>
-      </Head>
+      <Head title="Activity" object="vault" about="Who changed what, and from where. Nobody can edit or delete these lines, not even an owner." />
       <div className="sheet">
         <Load from={load}>
           {(rows) => (
@@ -285,15 +320,26 @@ export function Activity() {
                       head: "Change",
                       cell: (r) => (
                         <details>
-                          <summary>
+                          <summary className="person">
+                            <Glyph icon={AREAS[r.action.split(".")[0]] ?? History} size={40} />
                             <span className="sentence">{r.action.replaceAll(/[._]/g, " ")}</span>
                           </summary>
                           <pre className="payload">{JSON.stringify({ target: r.target, ...r.detail }, null, 2)}</pre>
                         </details>
                       ),
                     },
-                    { head: "By", cell: (r) => r.name || r.email || (r.api_key ? `Key ${r.api_key}` : "Platform") },
-                    { head: "From", cell: (r) => r.ip ?? "" },
+                    {
+                      head: "By",
+                      cell: (r) => {
+                        const who = r.name || r.email || (r.api_key ? `Key ${r.api_key}` : "Platform");
+                        return (
+                          <span className="person" title={r.ip ? `From ${r.ip}` : undefined}>
+                            <Avatar name={who} size={32} />
+                            {who}
+                          </span>
+                        );
+                      },
+                    },
                     { head: "When", cell: (r) => when(r.created_at), end: true },
                   ]}
                 />
@@ -332,9 +378,11 @@ export function Admin() {
   const load = useLoad<Shop[]>("admin/merchants?q=" + encodeURIComponent(q));
   return (
     <>
-      <Head title="All workspaces" object="shop">
-        <p className="soft">Platform staff only. Suspending a workspace signs everyone out and stops its API keys and payment pages.</p>
-      </Head>
+      <Head
+        title="All workspaces"
+        object="terminal"
+        about="Platform staff only. Suspending a workspace signs everyone out and stops its API keys and payment pages."
+      />
       <div className="sheet">
         <form
           className="filters"
@@ -358,7 +406,7 @@ export function Admin() {
                   head: "Business",
                   cell: (m) => (
                     <div className="person">
-                      <Seal id={m.id} size={34} />
+                      <Avatar name={m.business_name} />
                       <div>
                         <strong>{m.business_name}</strong>
                         <small>{m.email}</small>

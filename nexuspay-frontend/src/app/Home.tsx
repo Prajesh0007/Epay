@@ -1,10 +1,25 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { CircleCheck, Circle, Plus } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  CircleCheck,
+  CircleX,
+  Fingerprint,
+  KeyRound,
+  Link2,
+  Plus,
+  ReceiptText,
+  TrendingDown,
+  TrendingUp,
+  Undo2,
+  UserPlus,
+} from "lucide-react";
 import { CURRENCIES, money, useLoad, type Page, type Payment } from "../lib/api";
-import { Bars, Trend, type Day } from "../ui/charts";
-import { Button, Empty, Load, Select, Serial, Table } from "../ui/kit";
-import { NewPayment, PAYMENT_COLUMNS, reason } from "./Payments";
+import { Bars, GhostChart, Trend, type Day } from "../ui/charts";
+import { Button, Load, Select, Serial, Table } from "../ui/kit";
+import { Glyph, Meter, Tile, kindIcon } from "../ui/pictures";
+import { NewPayment, PAYMENT_COLUMNS, REASON_ICONS, reason } from "./Payments";
 import { Head, useMe } from "./Shell";
 
 type Totals = { payments: number; captured: number; refunded: number; succeeded: number; failed: number };
@@ -16,7 +31,7 @@ type Insights = {
   declines: { name: string; payments: number }[];
   currencies: { currency: string; payments: number }[];
 };
-const METHODS: Record<string, string> = {
+export const METHODS: Record<string, string> = {
   card: "Cards",
   upi: "UPI",
   netbanking: "Net banking",
@@ -25,12 +40,19 @@ const METHODS: Record<string, string> = {
   stripe: "Stripe test",
 };
 
-function change(now: number, before: number, days: number) {
-  if (!before) return `Nothing to compare with in the ${days} days before`;
+/** How a total compares with the period before, or nothing when there is no such period. */
+export function Change({ now, before, days, falling }: { now: number; before: number; days: number; falling?: boolean }) {
+  if (!before || now === before) return null;
   const percent = Math.round(((now - before) / before) * 100);
-  if (percent >= 400) return `${Math.round(now / before)} times as much as in the ${days} days before`;
-  if (!percent) return `Level with the ${days} days before`;
-  return `${Math.abs(percent)}% ${percent > 0 ? "more" : "less"} than the ${days} days before`;
+  const Icon = percent < 0 ? TrendingDown : TrendingUp;
+  const by = percent >= 400 ? `${Math.round(now / before)}×` : `${Math.abs(percent)}%`;
+  return (
+    <span className={`delta ${percent < 0 === !!falling ? "up" : "down"}`} title={`Compared with the ${days} days before`}>
+      <Icon size={18} aria-hidden="true" />
+      {by}
+      <span className="hidden-text"> {percent < 0 ? "less" : "more"} than the {days} days before</span>
+    </span>
+  );
 }
 
 export default function Home() {
@@ -61,106 +83,84 @@ export default function Home() {
         </div>
       </Head>
       {empty && (
-        <section className="sheet">
-          <h2>Get started</h2>
-          <ul className="steps">
-            {(
-              [
-                ["/links", "Make a payment link and pay it yourself", "links:write", false],
-                ["/security", "Protect your sign-in with an authenticator app", "payments:read", me.two_factor],
-                ["/developer", "Create an API key for your server", "keys:write", false],
-                ["/webhooks", "Send events to your server", "webhooks:write", false],
-                ["/team", "Invite the people you work with", "team:write", false],
-              ] as const
-            )
-              .filter(([, , need]) => can(need))
-              .map(([to, name, , done]) => (
-                <li key={to}>
-                  {done ? <CircleCheck size={22} aria-label="Done" /> : <Circle size={22} aria-label="To do" />}
-                  <span>{name}</span>
-                  {!done && (
-                    <Link className="btn quiet" to={to}>
-                      Open
-                    </Link>
-                  )}
-                </li>
-              ))}
-          </ul>
-        </section>
+        <ul className="starts">
+          {(
+            [
+              ["/links", "Make a payment link", Link2, "links:write", false],
+              ["/security", "Add a passkey", Fingerprint, "payments:read", me.two_factor],
+              ["/developer", "Get an API key", KeyRound, "keys:write", false],
+              ["/team", "Invite your team", UserPlus, "team:write", false],
+            ] as const
+          )
+            .filter(([, , , need]) => can(need))
+            .map(([to, name, icon, , done]) => (
+              <li key={to}>
+                <Link to={to} className="sheet">
+                  <Glyph icon={done ? Check : icon} tone={done ? "good" : ""} size={56} />
+                  <strong>{name}</strong>
+                </Link>
+              </li>
+            ))}
+        </ul>
       )}
       <Load from={load}>
         {({ series, current, previous, methods, declines }) => {
           const tried = current.succeeded + current.failed;
+          const rate = tried ? Math.round((current.succeeded / tried) * 100) : 0;
           return (
             <div className="stack">
-              <section className="sheet">
-                <div className="row apart">
-                  <h2>Received</h2>
-                  <div className="row">
-                    <Select
-                      label="Currency"
-                      hideLabel
-                      value={currency}
-                      options={CURRENCIES}
-                      onChange={(e) => setPicked(e.target.value)}
-                    />
-                    <Select
-                      label="Period"
-                      hideLabel
-                      value={String(days)}
-                      options={[
-                        ["7", "Last 7 days"],
-                        ["30", "Last 30 days"],
-                        ["90", "Last 90 days"],
-                      ]}
-                      onChange={(e) => setDays(Number(e.target.value))}
-                    />
+              <div className="board">
+                <section className="sheet lead-chart">
+                  <div className="row apart">
+                    <div className="row">
+                      <h2>Received</h2>
+                      <Change now={current.captured} before={previous.captured} days={days} />
+                    </div>
+                    <div className="row">
+                      <Select label="Currency" hideLabel value={currency} options={CURRENCIES} onChange={(e) => setPicked(e.target.value)} />
+                      <Select
+                        label="Period"
+                        hideLabel
+                        value={String(days)}
+                        options={[
+                          ["7", "7 days"],
+                          ["30", "30 days"],
+                          ["90", "90 days"],
+                        ]}
+                        onChange={(e) => setDays(Number(e.target.value))}
+                      />
+                    </div>
                   </div>
-                </div>
-                <div>
                   <div className="sum">
                     <Serial value={money(current.captured, currency)} />
                   </div>
-                  <p className="soft">{change(current.captured, previous.captured, days)}</p>
+                  {current.captured || current.refunded ? <Trend days={series} currency={currency} /> : <GhostChart />}
+                </section>
+                <div className="tiles">
+                  <Tile icon={CircleCheck} label="Success rate" value={tried ? `${rate}%` : "–"} tone="good">
+                    <Meter value={rate} label="Share of payments that worked" tone="good" />
+                  </Tile>
+                  <Tile icon={ReceiptText} label="Average payment" value={money(current.succeeded ? Math.round(current.captured / current.succeeded) : 0, currency)} />
+                  <Tile icon={Undo2} label="Refunded" value={money(current.refunded, currency)} tone="coral">
+                    <Meter value={current.refunded} max={current.captured} label="Share of money refunded" tone="coral" />
+                  </Tile>
                 </div>
-                <Trend days={series} currency={currency} />
-                <dl className="figures">
-                  <div>
-                    <dt>Payments started</dt>
-                    <dd>{current.payments}</dd>
-                  </div>
-                  <div>
-                    <dt>Success rate</dt>
-                    <dd>{tried ? `${Math.round((current.succeeded / tried) * 100)}%` : "None yet"}</dd>
-                  </div>
-                  <div>
-                    <dt>Average payment</dt>
-                    <dd>{money(current.succeeded ? Math.round(current.captured / current.succeeded) : 0, currency)}</dd>
-                  </div>
-                  <div>
-                    <dt>Refunded</dt>
-                    <dd>{money(current.refunded, currency)}</dd>
-                  </div>
-                </dl>
-              </section>
+              </div>
               {(!!methods.length || !!declines.length) && (
                 <div className="halves">
                   <section className="sheet">
                     <h2>How people paid</h2>
-                    <Bars
-                      rows={methods.map((m) => ({
-                        name: METHODS[m.name] ?? m.name,
-                        value: m.captured,
-                        text: `${money(m.captured, currency)} from ${m.payments} ${m.payments === 1 ? "payment" : "payments"}`,
-                      }))}
-                    />
+                    <Bars rows={methods.map((m) => ({ name: METHODS[m.name] ?? m.name, value: m.captured, text: money(m.captured, currency), icon: kindIcon(m.name) }))} />
                   </section>
                   <section className="sheet">
                     <h2>Why payments failed</h2>
                     {declines.length ? (
-                      <Bars rows={declines.map((d) => ({ name: reason(d.name), value: d.payments, text: String(d.payments) }))} />
+                      <Bars rows={declines.map((d) => ({ name: reason(d.name), value: d.payments, text: String(d.payments), icon: REASON_ICONS[d.name] ?? CircleX, tone: "coral" }))} />
                     ) : (
-                      <p className="soft">No failed payments in this period.</p>
+                      <div className="calm">
+                        <Glyph icon={Check} tone="good" size={64} />
+                        <strong>None failed</strong>
+                      </div>
                     )}
                   </section>
                 </div>
@@ -169,23 +169,20 @@ export default function Home() {
           );
         }}
       </Load>
-      <section className="sheet">
-        <div className="row apart">
-          <h2>Latest payments</h2>
-          <Link to="/payments">See all payments</Link>
-        </div>
-        <Load from={recent}>
-          {(data) =>
-            data.items.length ? (
-              <Table caption="Latest payments" rows={data.items} id={(p) => p.id} columns={PAYMENT_COLUMNS} />
-            ) : (
-              <Empty title="No payments yet">
-                <p>Your first payment will show up here.</p>
-              </Empty>
-            )
-          }
-        </Load>
-      </section>
+      {!empty && (
+        <section className="sheet">
+          <div className="row apart">
+            <h2>Latest payments</h2>
+            <Link to="/payments" className="btn quiet">
+              See all
+              <ArrowRight size={18} aria-hidden="true" />
+            </Link>
+          </div>
+          <Load from={recent}>
+            {(data) => <Table caption="Latest payments" rows={data.items} id={(p) => p.id} columns={PAYMENT_COLUMNS} />}
+          </Load>
+        </section>
+      )}
       {creating && <NewPayment onClose={() => setCreating(false)} />}
     </>
   );

@@ -153,13 +153,16 @@ export const message = (e: unknown) => (e instanceof Error ? e.message : "Someth
 export function Field({
   label,
   hint,
+  hideLabel,
   children,
   ...rest
-}: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: ReactNode; children?: ReactNode }) {
+}: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: ReactNode; hideLabel?: boolean; children?: ReactNode }) {
   const id = useId();
   return (
     <div className="field">
-      <label htmlFor={id}>{label}</label>
+      <label htmlFor={id} className={hideLabel ? "hidden-text" : undefined}>
+        {label}
+      </label>
       <input id={id} aria-describedby={hint ? id + "h" : undefined} {...rest} />
       {hint && <small id={id + "h"}>{hint}</small>}
       {children}
