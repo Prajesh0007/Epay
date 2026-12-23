@@ -1,6 +1,5 @@
 """Orders, payments, refunds, settlements, plans and the Stripe test connection."""
 
-from datetime import datetime
 from hmac import compare_digest
 from typing import Annotated, Literal
 from uuid import UUID
@@ -10,6 +9,7 @@ import commerce
 import hooks
 import insights
 import passkeys
+import sample
 import stripe
 from access import Body
 from access import stripe_enabled as enabled
@@ -33,16 +33,6 @@ stripe.default_http_client = stripe.RequestsClient(timeout=(3, 7))
 api = APIRouter(prefix="/api/v1")
 Money = Annotated[int, Field(strict=True, ge=100, le=99999999)]
 Currency = Literal["USD", "INR", "GBP", "EUR"]
-Status = Literal[
-    "PENDING",
-    "REQUIRES_ACTION",
-    "AUTHORIZED",
-    "CAPTURED",
-    "PARTIAL",
-    "REFUNDED",
-    "FAILED",
-    "VOIDED",
-]
 
 
 class Order(Body):
@@ -230,38 +220,22 @@ def pay(request: Request, body: Payment):
     return mutate(request, body, create, "payments:write")
 
 
-FILTER = """merchant=%(m)s
- AND created_at>=coalesce(%(since)s::timestamptz,'-infinity') AND created_at<coalesce(%(until)s::timestamptz,'infinity')
- AND (%(status)s::text IS NULL OR status=%(status)s) AND (%(currency)s::text IS NULL OR currency=%(currency)s)
- AND (%(q)s='' OR payer_email=lower(%(q)s) OR id::text=lower(%(q)s) OR order_id::text=lower(%(q)s)
-      OR strpos(lower(coalesce(description,'')),lower(%(q)s))>0)"""
-
-
 @api.get("/payments")
 def payments(
     request: Request,
+    args: insights.Chosen,
     page: int = Query(1, ge=1, le=100000),
     limit: int = Query(20, ge=1, le=100),
-    since: datetime | None = None,
-    until: datetime | None = None,
-    status: Status | None = None,
-    currency: Currency | None = None,
-    q: str = Query("", max_length=120),
 ):
     with pool.connection() as db:
-        mid = actor(db, request, "payments:read").mid
+        args |= {
+            "m": actor(db, request, "payments:read").mid,
+            "n": limit + 1,
+            "o": (page - 1) * limit,
+        }
         rows = db.execute(
-            f"SELECT * FROM payments WHERE {FILTER} ORDER BY created_at DESC,id LIMIT %(n)s OFFSET %(o)s",
-            {
-                "m": mid,
-                "since": since,
-                "until": until,
-                "status": status,
-                "currency": currency,
-                "q": q.strip(),
-                "n": limit + 1,
-                "o": (page - 1) * limit,
-            },
+            f"SELECT p.* FROM payments p WHERE {insights.where(args)} ORDER BY p.created_at DESC,p.id LIMIT %(n)s OFFSET %(o)s",
+            args,
         ).fetchall()
         return ok({"items": rows[:limit], "page": page, "has_more": len(rows) > limit})
 
@@ -271,7 +245,9 @@ def details(request: Request, pid: UUID):
     with pool.connection() as db:
         mid = actor(db, request, "payments:read").mid
         row = db.execute(
-            "SELECT * FROM payments WHERE merchant=%s AND id=%s", (mid, pid)
+            """SELECT p.*,s.settlement_id AS payout_id FROM payments p
+            LEFT JOIN settlement_payments s ON s.payment_id=p.id WHERE p.merchant=%s AND p.id=%s""",
+            (mid, pid),
         ).fetchone()
         require(row, "Payment not found", 404)
         return ok(row)
@@ -632,6 +608,7 @@ def events(request: Request):
 def api_requests(
     request: Request,
     failed: bool = False,
+    key: str | None = Query(None, max_length=60),
     before: int | None = Query(None, ge=1),
 ):
     with pool.connection() as db:
@@ -639,8 +616,8 @@ def api_requests(
         rows = db.execute(
             """SELECT r.*,k.name AS key_name FROM api_requests r LEFT JOIN api_keys k ON k.id=r.api_key
             WHERE r.merchant=%s AND (NOT %s OR r.status>=400) AND r.id<coalesce(%s::bigint,9223372036854775807)
-            ORDER BY r.id DESC LIMIT 51""",
-            (mid, failed, before),
+            AND r.api_key=coalesce(%s,r.api_key) ORDER BY r.id DESC LIMIT 51""",
+            (mid, failed, before, key),
         ).fetchall()
         return ok({"items": rows[:50], "has_more": len(rows) > 50})
 
@@ -667,6 +644,6 @@ def retry(request: Request, eid: UUID):
     return mutate(request, {}, run, "webhooks:write")
 
 
-for module in (access, commerce, hooks, insights, passkeys):
+for module in (access, commerce, hooks, insights, passkeys, sample):
     app.include_router(module.api)
 app.include_router(api)

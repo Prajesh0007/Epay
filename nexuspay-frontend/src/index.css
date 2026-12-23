@@ -788,7 +788,7 @@ summary {
   background: linear-gradient(var(--paper) 62%, transparent);
 }
 .site > header .brand {
-  margin-right: auto;
+  flex: none;
   padding: 0.55rem 1rem;
   border-radius: 99px;
 }
@@ -838,7 +838,6 @@ summary {
   letter-spacing: -0.055em;
 }
 .hero h1 span {
-  display: block;
   color: var(--brand);
 }
 .hero p {
@@ -849,45 +848,6 @@ summary {
   min-height: 3.3rem;
   padding-inline: 1.7rem;
   font-size: 1.05rem;
-}
-/* Small pieces of the product, floating in front of a scene. */
-.chip {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  width: max-content;
-  padding: 0.6rem 1.1rem 0.6rem 0.65rem;
-  border-radius: 99px;
-}
-.chip > svg {
-  width: 2.3rem;
-  height: 2.3rem;
-  padding: 0.55rem;
-  border-radius: 50%;
-  background: var(--brand);
-  color: var(--on-brand);
-}
-.chip.back > svg {
-  background: var(--coral);
-  color: #ffffff;
-}
-.chip div {
-  display: grid;
-  line-height: 1.25;
-}
-.chip b {
-  margin-left: 1.4rem;
-  font-weight: 720;
-}
-.hero .chip {
-  position: absolute;
-  right: 6%;
-  bottom: 12%;
-}
-.hero .chip.back {
-  right: 31%;
-  bottom: auto;
-  top: 13%;
 }
 .site h2 {
   max-width: 16ch;
@@ -1275,15 +1235,12 @@ summary {
     min-height: 44rem;
   }
   .panel.hero > .stage {
-    inset: 0 0 46%;
+    inset: 0 0 53%;
   }
   .hero .copy {
     gap: 1.1rem;
     width: calc(100% - 2.4rem);
     padding-bottom: 1.8rem;
-  }
-  .hero .chip {
-    display: none;
   }
   .story .steps-card {
     top: auto;
@@ -1356,7 +1313,7 @@ summary {
 }
 @media (max-width: 520px) {
   /* "Start building" right below opens the same page. */
-  .site > header .btn.primary {
+  .site > header .btn.ink {
     display: none;
   }
 }
@@ -2538,4 +2495,304 @@ a.price:hover {
 }
 .stack:has(> .sheet, > .halves, > .cards, > .board) {
   gap: clamp(1.1rem, 2vw, 1.75rem);
+}
+
+/* Anything with an .opens link in it is one big target. Its other buttons stay on top of that link. */
+:is(.sheet, .ticket, tr, .bars li, .funnel li, .flow > div, .person, .tight):has(.opens) {
+  position: relative;
+}
+/* A card that holds several of them keeps each one to its own part. */
+.sheet:has(.bars, .funnel, table, .facts-list, .person .opens, .tight .opens),
+.sheet.flow {
+  position: static;
+}
+.opens {
+  color: inherit;
+  font-weight: 620;
+  text-decoration: none;
+}
+.opens::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.opens:focus-visible {
+  outline: none;
+}
+.opens:focus-visible::after {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+  border-radius: 14px;
+}
+:is(.cards, .kpis, .tiles) > :is(.sheet, .ticket) {
+  transition: transform 0.2s;
+}
+:is(.cards, .kpis, .tiles) > :is(.sheet, .ticket):has(.opens):hover {
+  transform: translateY(-3px);
+}
+:is(.cards, .kpis, .tiles) > .sheet:has(.opens):hover,
+:is(tr, .bars li, .tight, .flow > div):has(.opens):hover {
+  background: var(--solid);
+}
+:is(.sheet, .ticket, tr):has(.opens) :is(button, select, summary, a:not(.opens)) {
+  position: relative;
+  z-index: 1;
+}
+.flow > div {
+  padding: 1rem 1.6rem;
+  border-radius: 28px;
+}
+:is(.flow, .kpi) .opens {
+  color: var(--soft);
+  font-weight: 440;
+}
+.flow a.notice {
+  text-decoration: none;
+}
+.tile .opens {
+  font-weight: inherit;
+}
+.bars li,
+.tight {
+  border-radius: 14px;
+}
+.lead-chart h2 a {
+  color: inherit;
+  text-decoration-color: var(--mist);
+  text-underline-offset: 0.25em;
+}
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: fit-content;
+  min-height: 2rem;
+  color: var(--soft);
+  text-decoration: none;
+}
+.back:hover {
+  color: var(--ink);
+}
+.day-bars > div {
+  display: flex;
+  align-items: end;
+  gap: clamp(1px, 0.4%, 5px);
+  height: 17rem;
+  border-bottom: 1px solid var(--line);
+}
+.day-bars > div > * {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: end;
+  height: 100%;
+}
+.day-bars i {
+  width: 100%;
+  border-radius: 5px 5px 0 0;
+  background: var(--mark);
+}
+.day-bars > div:hover i {
+  opacity: 0.4;
+}
+.day-bars > div > :is(:hover, :focus-visible) i {
+  opacity: 1;
+}
+.day-bars span {
+  position: absolute;
+  bottom: 30%;
+  left: calc(100% + 6px);
+  z-index: 3;
+  display: none;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--solid);
+  box-shadow: var(--cast);
+  color: var(--ink);
+  font-size: 0.95rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.day-bars span.left {
+  right: calc(100% + 6px);
+  left: auto;
+}
+.day-bars span strong {
+  display: block;
+}
+.day-bars > div > :is(:hover, :focus-visible) span {
+  display: block;
+}
+.day-bars figcaption {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 0.5rem;
+}
+.heat a {
+  aspect-ratio: 1;
+  max-height: 2.4rem;
+  border-radius: 6px;
+}
+.heat a:hover {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+.facts-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+  gap: 1.6rem;
+}
+.facts-list > div {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  min-width: 0;
+}
+.facts-list dt {
+  color: var(--soft);
+}
+.facts-list dd {
+  font-weight: 620;
+  overflow-wrap: anywhere;
+}
+.centered {
+  align-content: center;
+  justify-items: center;
+}
+.abilities {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
+  gap: 0.9rem 1.6rem;
+}
+.abilities li {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+.abilities [data-on="false"] {
+  color: var(--soft);
+}
+@media (max-width: 640px) {
+  .heat a {
+    border-radius: 3px;
+  }
+  .day-bars > div {
+    height: 13rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.cards, .kpis, .tiles) > :is(.sheet, .ticket):has(.opens):hover {
+    transform: none;
+  }
+}
+
+/* The home page's opening, after the "Payments in motion" picture */
+.site > header nav {
+  margin-inline: auto;
+}
+.sign-in {
+  padding: 0.55rem 0.9rem;
+  font-weight: 560;
+  text-decoration: none;
+}
+.btn.ink {
+  background: var(--ink);
+  color: var(--paper);
+}
+.panel.hero {
+  background:
+    radial-gradient(52% 78% at 76% 46%, rgba(120, 136, 255, 0.42), transparent 72%),
+    linear-gradient(100deg, #f5f6fc 30%, #dfe4fb);
+}
+[data-theme="night"] .panel.hero {
+  background:
+    radial-gradient(52% 78% at 76% 46%, rgba(92, 104, 255, 0.4), transparent 72%),
+    linear-gradient(100deg, #12133a 30%, #1d1f58);
+}
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  color: var(--brand);
+  font-family: ui-monospace, "Cascadia Mono", Menlo, monospace;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.hero .eyebrow {
+  font-size: 0.85rem;
+}
+.eyebrow::before {
+  content: "";
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 5px color-mix(in srgb, currentColor 18%, transparent);
+}
+.explore,
+.faces {
+  position: absolute;
+  bottom: 1.8rem;
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+.explore {
+  left: max(1.5rem, (100% - 1240px) / 2);
+  color: var(--soft);
+  text-decoration: none;
+}
+.explore span {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  color: var(--ink);
+}
+.faces {
+  right: max(1.5rem, (100% - 1240px) / 2);
+  gap: 0;
+  color: var(--soft);
+  font-family: ui-monospace, "Cascadia Mono", Menlo, monospace;
+}
+.faces small {
+  padding-inline: 0.7rem;
+}
+.faces button {
+  width: 2.6rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: linear-gradient(var(--mist), var(--mist)) center / 100% 3px no-repeat;
+  cursor: pointer;
+}
+.faces [aria-pressed="true"] {
+  background-image: linear-gradient(var(--brand), var(--brand));
+}
+@media (max-width: 960px) {
+  .explore,
+  .faces {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .site > header .brand {
+    margin-right: auto;
+  }
+}
+/* A detail page arrives as one piece, so it keeps the page's own spacing. */
+.page > div:has(> .head) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(1.1rem, 2vw, 1.75rem);
+}
+
+.bars li > span:not(.glyph),
+.kpi,
+.funnel li > a {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }

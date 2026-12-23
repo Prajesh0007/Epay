@@ -182,16 +182,17 @@ export function mount(canvas: OffscreenCanvas, mode: StageMode, options: StageOp
     const stack = new Group();
     world.add(stack);
     const front = card(paint, faces[0]);
-    const pane = card(paint, faces[0], true);
-    const rear = card(paint, faces[1] ?? { ...faces[0], color: INK.night });
+    const pane = card(paint, faces[1] ?? faces[0], true);
+    const rear = card(paint, faces[2] ?? { ...faces[0], color: INK.night });
     stack.add(rear.group, pane.group, front.group);
     const drift = balls([
       [paint.steel, 0.32, 2.05, 1.42, 0.5],
       [paint.cobalt, 0.4, 2.05, -1.2, 0.9],
       [paint.steel, 0.14, -2.15, -0.72, 0.8],
-      [paint.white, 0.18, -1.65, 1.45, -0.4],
     ]);
     const ring = orbit(2.75, 1.5);
+    const outer = orbit(3.05, 1.95);
+    printCard = front.print;
     arrange = () => {
       // The cards slide out of one another once, when the page opens.
       const out = still ? 1 : ease(clamp((time - 0.15) / 1.7));
@@ -200,7 +201,8 @@ export function mount(canvas: OffscreenCanvas, mode: StageMode, options: StageOp
       front.group.position.set(-0.1, 0.34 * out, 0.62 * out);
       pane.group.position.set(0.18 * out, -0.02, 0);
       rear.group.position.set(0.46 * out, -0.36 * out, -0.62 * out);
-      ring.rotation.set(1.02, 0.2 + eased.x * 0.08, 0.28 + time * 0.02);
+      ring.rotation.set(0.5, 0.2 + eased.x * 0.08, 0.5 + time * 0.02);
+      outer.rotation.set(0.45, 0.1 + eased.x * 0.05, 0.42 - time * 0.015);
       drift(0.55 + 0.45 * out);
     };
   } else if (mode === "auth") {

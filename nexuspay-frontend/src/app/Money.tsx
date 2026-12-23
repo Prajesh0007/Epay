@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Ban, Check, Clock, Hourglass, Landmark, Scale, ShieldCheck, WalletMinimal } from "lucide-react";
-import { api, day, minor, money, useLoad, type Payment } from "../lib/api";
+import { api, behind, day, minor, money, useLoad, type Payment } from "../lib/api";
 import {
   Action,
   Button,
@@ -17,12 +17,12 @@ import {
   text,
   toast,
 } from "../ui/kit";
-import { Glyph, Meter } from "../ui/pictures";
+import { Glyph, Meter, Open } from "../ui/pictures";
 import { risk } from "./Payments";
 import { Head, useMe } from "./Shell";
 
-type Balance = { currency: string; available: number; clearing: number; paid_out: number; disputed: number };
-type Settlement = { id: string; currency: string; amount: number; payments: number; created_at: string };
+export type Balance = { currency: string; available: number; clearing: number; paid_out: number; disputed: number };
+export type Settlement = { id: string; currency: string; amount: number; payments: number; created_at: string };
 
 export function Balances() {
   const { can } = useMe();
@@ -58,26 +58,28 @@ export function Balances() {
                 <section className="sheet flow" key={b.currency}>
                   <div>
                     <Glyph icon={Hourglass} size={60} />
-                    <span>Clearing</span>
+                    <Open to={behind({ kind: "clearing", currency: b.currency })}>Clearing</Open>
                     <strong>{money(b.clearing, b.currency)}</strong>
                   </div>
                   <ArrowRight aria-hidden="true" />
                   <div className="now">
                     <Glyph icon={WalletMinimal} tone="solid" size={76} />
-                    <span>Ready</span>
+                    <Open to={behind({ kind: "cleared", currency: b.currency })}>Ready</Open>
                     <Serial value={money(b.available, b.currency)} />
                   </div>
                   <ArrowRight aria-hidden="true" />
                   <div>
                     <Glyph icon={Landmark} size={60} />
-                    <span>Paid out</span>
+                    <a href="#payouts" className="opens">
+                      Paid out
+                    </a>
                     <strong>{money(b.paid_out, b.currency)}</strong>
                   </div>
                   {b.disputed > 0 && (
-                    <p className="notice bad">
+                    <Link to="/disputes" className="notice bad">
                       <Scale size={19} aria-hidden="true" />
                       {money(b.disputed, b.currency)} held for disputes
-                    </p>
+                    </Link>
                   )}
                 </section>
               ))}
@@ -89,7 +91,7 @@ export function Balances() {
           )
         }
       </Load>
-      <section className="sheet">
+      <section className="sheet" id="payouts">
         <h2>Payouts</h2>
         <Load from={settlements}>
           {(rows) =>
@@ -104,7 +106,7 @@ export function Balances() {
                     cell: (s) => (
                       <span className="person big">
                         <Glyph icon={Landmark} />
-                        <strong title={`Payout ${s.id}`}>{money(s.amount, s.currency)}</strong>
+                        <Open to={"/balances/" + s.id}>{money(s.amount, s.currency)}</Open>
                       </span>
                     ),
                   },
@@ -122,7 +124,7 @@ export function Balances() {
   );
 }
 
-type Dispute = {
+export type Dispute = {
   id: string;
   payment_id: string;
   amount: number;
@@ -131,18 +133,68 @@ type Dispute = {
   reason: string;
   origin: string;
   evidence_due: string | null;
+  created_at: string;
   evidence: { explanation: string; tracking: string | null } | null;
 };
 
-export function Disputes() {
+export const disputeReason = (code: string) => (code === "fraudulent" ? "Cardholder did not recognize it" : code.replaceAll("_", " "));
+
+/** What can still be done about a dispute: answer it, accept it, or simulate the bank. */
+export function DisputeActions({ d, reload }: { d: Dispute; reload: () => void }) {
   const { can } = useMe();
-  const load = useLoad<Dispute[]>("disputes");
-  const [answering, setAnswering] = useState<Dispute | null>(null);
+  const [answering, setAnswering] = useState(false);
   const id = useId();
-  const act = (d: Dispute, path: string, body: object) => async () => {
+  const act = (path: string, body: object) => async () => {
     await api(`disputes/${d.id}/${path}`, body);
-    load.reload();
+    reload();
   };
+  if (!can("disputes:write") || d.origin !== "sandbox") return null;
+  if (d.status === "under_review")
+    return (
+      <div className="row">
+        <Action run={act("simulate", { outcome: "won" })} done="Simulated a win.">
+          Simulate win
+        </Action>
+        <Action tone="quiet" run={act("simulate", { outcome: "lost" })} done="Simulated a loss.">
+          Simulate loss
+        </Action>
+      </div>
+    );
+  if (d.status !== "needs_response") return null;
+  return (
+    <div className="row">
+      <Button tone="primary" onClick={() => setAnswering(true)}>
+        Send evidence
+      </Button>
+      <Action tone="quiet" ask="The customer keeps the money and the dispute closes. This cannot be undone." run={act("concede", {})} done="Dispute accepted.">
+        Accept loss
+      </Action>
+      {answering && (
+        <Dialog title={`Answer the ${money(d.amount, d.currency)} dispute`} onClose={() => setAnswering(false)}>
+          <Form
+            submit="Send evidence"
+            onSubmit={async (data, key) => {
+              await api(`disputes/${d.id}/respond`, { explanation: text(data, "explanation"), tracking: text(data, "tracking") || null }, key);
+              setAnswering(false);
+              toast("Evidence sent.");
+              reload();
+            }}
+          >
+            <div className="field">
+              <label htmlFor={id}>What did the customer buy, and how do you know they received it?</label>
+              <textarea id={id} name="explanation" required minLength={20} maxLength={4000} />
+              <small>You can send evidence once, so include everything that helps.</small>
+            </div>
+            <Field label="Delivery tracking number" name="tracking" maxLength={120} />
+          </Form>
+        </Dialog>
+      )}
+    </div>
+  );
+}
+
+export function Disputes() {
+  const load = useLoad<Dispute[]>("disputes");
   return (
     <>
       <Head
@@ -161,35 +213,12 @@ export function Disputes() {
                       <Glyph icon={Scale} tone={d.status === "won" ? "good" : "coral"} />
                       <Status of={d.status} />
                     </div>
-                    <Link to={`/payments/${d.payment_id}`} className="price">
+                    <Open to={"/disputes/" + d.id} className="price">
                       {money(d.amount, d.currency)}
-                    </Link>
-                    <span>{d.reason === "fraudulent" ? "Cardholder did not recognize it" : d.reason.replaceAll("_", " ")}</span>
+                    </Open>
+                    <span>{disputeReason(d.reason)}</span>
                     {d.status === "needs_response" && d.evidence_due && <Countdown to={d.evidence_due} days={7} />}
-                    {!can("disputes:write") || d.origin !== "sandbox" ? null : d.status === "needs_response" ? (
-                      <div className="row">
-                        <Button tone="primary" onClick={() => setAnswering(d)}>
-                          Send evidence
-                        </Button>
-                        <Action
-                          tone="quiet"
-                          ask="The customer keeps the money and the dispute closes. This cannot be undone."
-                          run={act(d, "concede", {})}
-                          done="Dispute accepted."
-                        >
-                          Accept loss
-                        </Action>
-                      </div>
-                    ) : d.status === "under_review" ? (
-                      <div className="row">
-                        <Action run={act(d, "simulate", { outcome: "won" })} done="Simulated a win.">
-                          Simulate win
-                        </Action>
-                        <Action tone="quiet" run={act(d, "simulate", { outcome: "lost" })} done="Simulated a loss.">
-                          Simulate loss
-                        </Action>
-                      </div>
-                    ) : null}
+                    <DisputeActions d={d} reload={load.reload} />
                   </li>
                 ))}
               </ul>
@@ -201,30 +230,6 @@ export function Disputes() {
           }
         </Load>
       </div>
-      {answering && (
-        <Dialog title={`Answer the ${money(answering.amount, answering.currency)} dispute`} onClose={() => setAnswering(null)}>
-          <Form
-            submit="Send evidence"
-            onSubmit={async (data, key) => {
-              await api(
-                `disputes/${answering.id}/respond`,
-                { explanation: text(data, "explanation"), tracking: text(data, "tracking") || null },
-                key,
-              );
-              setAnswering(null);
-              toast("Evidence sent.");
-              load.reload();
-            }}
-          >
-            <div className="field">
-              <label htmlFor={id}>What did the customer buy, and how do you know they received it?</label>
-              <textarea id={id} name="explanation" required minLength={20} maxLength={4000} />
-              <small>You can send evidence once, so include everything that helps.</small>
-            </div>
-            <Field label="Delivery tracking number" name="tracking" maxLength={120} />
-          </Form>
-        </Dialog>
-      )}
     </>
   );
 }
@@ -308,7 +313,7 @@ export function Risk() {
                   rows={flagged}
                   id={(p) => p.id}
                   columns={[
-                    { head: "Amount", cell: (p) => <Link to={`/payments/${p.id}`}>{money(p.amount, p.currency)}</Link> },
+                    { head: "Amount", cell: (p) => <Open to={`/payments/${p.id}`}>{money(p.amount, p.currency)}</Open> },
                     {
                       head: "Score",
                       cell: (p) => (

@@ -136,6 +136,58 @@ def visit_everything(page, origin):
             assert not wide, (path, width)
 
 
+def open_everything(page, origin):
+    """In the sample shop, one link of every kind must open a page that has something to say."""
+    page.set_viewport_size({"width": 1360, "height": 860})
+    page.goto(origin + "/dashboard")
+    button(page, "See a full sample shop").click()
+    page.get_by_role("dialog").get_by_role("button", name="See a full").click()
+    expect(page.get_by_role("combobox", name="Workspace")).to_contain_text(
+        "(sample)", timeout=20000
+    )
+    # Really click a few, because something could lie on top of a card.
+    page.goto(origin + "/analytics")
+    page.locator(".kpi").filter(has_text="Refund rate").click()
+    heading(page, "Refund rate")
+    page.locator(".bars li").first.click()
+    page.wait_for_url(re.compile("status="))
+    page.locator("tbody tr").first.click()
+    heading(page, re.compile("^Payment of"))
+    kinds = set()
+    queue = [origin + "/" + path for path in PAGES]
+    for address in queue:
+        page.goto(address)
+        page.locator("h1").first.wait_for(timeout=15000)
+        expect(page.locator("main .loading")).to_have_count(0, timeout=15000)
+        if page.get_by_text("request limit reached").count():
+            # This walk is faster than a person, so it can reach the limit for each minute.
+            page.wait_for_timeout(61000)
+            page.reload()
+            page.locator("h1").first.wait_for(timeout=15000)
+            expect(page.locator("main .loading")).to_have_count(0, timeout=15000)
+        assert page.get_by_role("alert").count() == 0, address
+        assert page.get_by_text("This was not found").count() == 0, address
+        links = page.locator("a.opens, .heat a, .day-bars a")
+        for link in links.evaluate_all("all => all.map(a => a.href)"):
+            if "/explore" in address and "/explore" in link:
+                # Filters can be combined without end. The click above covers one.
+                continue
+            # Ids and values differ. The page and the names of its filters make the kind.
+            path, _, query = link.partition("?")
+            place = "/".join(path.split("/")[3:4]) + (
+                "/id" if path.count("/") > 3 else ""
+            )
+            headline = re.findall(r"(?:metric|kind)=\w+", query)
+            if not address.endswith("/analytics"):
+                headline = []
+            kind = (place, *sorted(re.findall(r"(\w+)=", query)), *headline)
+            if kind not in kinds:
+                kinds.add(kind)
+                queue.append(link)
+    assert len(kinds) > 40, sorted(kinds)
+    return len(kinds)
+
+
 def check():
     origin = f"http://localhost:{int(os.getenv('WEB_PORT', '3000'))}"
     with sync_playwright() as playwright:
@@ -155,6 +207,7 @@ def check():
         sell_with_a_link(page, origin, browser)
         use_a_passkey(page, origin)
         visit_everything(page, origin)
+        opened = open_everything(page, origin)
         button(page, "Sign out").click()
         page.wait_for_url(
             lambda url: "/dashboard" not in url and "/security" not in url
@@ -163,7 +216,7 @@ def check():
         assert not errors, errors
         browser.close()
         print(
-            "Payments, checkout, passkeys, every page in two sizes and sign-out passed"
+            f"Payments, checkout, passkeys, every page in two sizes, {opened} kinds of detail and sign-out passed"
         )
 
 

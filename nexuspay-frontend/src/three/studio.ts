@@ -20,7 +20,7 @@ import {
 } from "three";
 
 export type Brush = OffscreenCanvasRenderingContext2D;
-export type CardFace = { brand: string; number: string; color?: string };
+export type CardFace = { brand: string; number: string; color?: string; holder?: string };
 export const TURN = Math.PI * 2;
 const FONT = '"Mona Sans Variable", "Mona Sans", system-ui, sans-serif';
 
@@ -130,6 +130,17 @@ export function materials() {
     mist: satin(INK.mist),
     coral: satin(INK.coral),
     steel: new MeshStandardMaterial({ color: "#e9ebf4", metalness: 1, roughness: 0.16 }),
+    /** The bright plate of a card chip. */
+    chip: new MeshPhysicalMaterial({ color: "#eef0f8", metalness: 0.45, roughness: 0.24, clearcoat: 0.6 }),
+    /** Tinted see-through plastic, for a card made of ice. */
+    ice: new MeshPhysicalMaterial({
+      color: "#a9b9ff",
+      roughness: 0.12,
+      clearcoat: 1,
+      clearcoatRoughness: 0.08,
+      transparent: true,
+      opacity: 0.66,
+    }),
     /** Frosted acrylic that really bends the light of whatever stands behind it. */
     frost: new MeshPhysicalMaterial({
       color: "#eef1ff",
@@ -160,7 +171,7 @@ type Layer = "ink" | "relief" | "finish";
  * A payment card is printed in three passes. "ink" is the color, "relief" raises the digits, and
  * "finish" says how glossy each part is: matte all over, with the large mark in clear varnish.
  */
-function paintCard({ brand, number, color = INK.cobalt }: CardFace, layer: Layer) {
+function paintCard({ brand, number, color = INK.cobalt, holder = "Test mode only" }: CardFace, layer: Layer) {
   return (c: Brush) => {
     const base = new Color(color);
     const { l } = base.getHSL({ h: 0, s: 0, l: 0 });
@@ -170,19 +181,30 @@ function paintCard({ brand, number, color = INK.cobalt }: CardFace, layer: Layer
     const varnish = "rgb(0, 58, 0)";
     if (layer === "ink") {
       const sheen = c.createLinearGradient(0, 0, 1720, 1082);
-      sheen.addColorStop(0, css(pale ? 0 : 0.03));
-      sheen.addColorStop(1, css(pale ? -0.05 : -0.1));
+      sheen.addColorStop(0, css(pale ? 0 : 0.07));
+      sheen.addColorStop(0.55, css(0));
+      sheen.addColorStop(1, css(pale ? -0.05 : -0.09));
       c.fillStyle = sheen;
     } else c.fillStyle = layer === "relief" ? "#808080" : "rgb(0, 148, 0)";
     c.fillRect(0, 0, 1720, 1082);
     if (layer !== "relief") {
-      // The mark runs off the edge, darker by a breath in ink and clearly glossier in varnish.
-      c.save();
-      c.translate(760, -60);
-      c.scale(33, 33);
-      c.fillStyle = layer === "finish" ? varnish : pale ? "rgba(20, 24, 90, 0.05)" : "rgba(255, 255, 255, 0.07)";
-      c.fill(MARK);
-      c.restore();
+      // Large discs cross each other, lighter and darker by a breath in ink and glossier in varnish.
+      const discs: [x: number, y: number, r: number, light: number][] = [
+        [980, 1080, 560, 0.13],
+        [1640, 60, 780, -0.2],
+        [250, -260, 620, 0.09],
+      ];
+      for (const [x, y, r, light] of discs) {
+        const shade = c.createLinearGradient(x - r, y - r, x + r, y + r);
+        const tint = light > 0 && !pale ? "255, 255, 255" : "10, 14, 110";
+        const strength = pale ? 0.07 : Math.abs(light);
+        shade.addColorStop(0, `rgba(${tint}, ${strength})`);
+        shade.addColorStop(1, `rgba(${tint}, ${strength * 0.25})`);
+        c.fillStyle = layer === "finish" ? "rgb(0, 96, 0)" : shade;
+        c.beginPath();
+        c.arc(x, y, r, 0, TURN);
+        c.fill();
+      }
     }
     const print = layer === "relief" ? "#9c9c9c" : layer === "finish" ? varnish : pale ? INK.night : "#ffffff";
     c.fillStyle = c.strokeStyle = print;
@@ -210,11 +232,11 @@ function paintCard({ brand, number, color = INK.cobalt }: CardFace, layer: Layer
     if (layer === "relief") return;
     c.globalAlpha = 0.82;
     c.font = `540 46px ${FONT}`;
-    c.fillText("Test mode only", 112, 948);
+    c.fillText(holder, 112, 948);
     c.globalAlpha = 1;
     c.textAlign = "right";
-    c.font = `760 86px ${FONT}`;
-    c.fillText(brand, 1604, 954);
+    c.font = brand === "Visa" ? `italic 860 118px ${FONT}` : `760 86px ${FONT}`;
+    c.fillText(brand === "Visa" ? "VISA" : brand, 1604, 954);
   };
 }
 export const cardFront = (face: CardFace) => ({
@@ -473,3 +495,14 @@ export function silk(steps: number) {
   mesh.renderOrder = -1;
   return mesh;
 }
+/** Only the digits, printed on a see-through card. */
+export const digits = (number: string) =>
+  drawing(1720, 1082, (c) => {
+    c.clearRect(0, 0, 1720, 1082);
+    c.fillStyle = "#ffffff";
+    c.font = `640 88px ${FONT}`;
+    c.textAlign = "right";
+    c.letterSpacing = "5px";
+    // Low enough to show below the card in front.
+    c.fillText(number, 1610, 1016);
+  });

@@ -18,11 +18,11 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { api, day, useLoad, when, type Page } from "../lib/api";
-import { Action, Button, Dialog, Empty, Field, Form, Load, Pager, Secret, Status, Table, text, toast } from "../ui/kit";
-import { Glyph, Meter } from "../ui/pictures";
+import { Action, Button, CopyText, Dialog, Empty, Field, Form, Load, Pager, Secret, Status, Table, text, toast } from "../ui/kit";
+import { Glyph, Meter, Open } from "../ui/pictures";
 import { Head, useMe } from "./Shell";
 
-type Key = {
+export type Key = {
   id: string;
   name: string;
   hint: string;
@@ -34,7 +34,7 @@ type Key = {
 };
 const RECOMMENDED = ["payments:read", "payments:write", "links:read", "links:write"];
 
-function scopeName(scope: string) {
+export function scopeName(scope: string) {
   const [area, right] = scope.split(":");
   const name = area[0].toUpperCase() + area.slice(1);
   return `${name === "Links" ? "Links and invoices" : name}: ${right === "write" ? "change" : "view"}`;
@@ -72,7 +72,7 @@ export function ApiKeys() {
                       <span className={`status ${state(k) === "Active" ? "good" : "none"}`}>{state(k)}</span>
                     </div>
                     <div>
-                      <strong>{k.name}</strong>
+                      <Open to={"/developer/" + k.id}>{k.name}</Open>
                       <small>
                         <code>•••• {k.hint}</code>
                       </small>
@@ -177,7 +177,7 @@ export function ApiKeys() {
 
 type Beat = { id: string; tone: string; size: number; text: string };
 /** One mark for each thing that happened. Taller marks took longer, and color shows how it ended. */
-function Pulse({ beats, label, tall }: { beats: Beat[]; label: string; tall?: boolean }) {
+export function Pulse({ beats, label, tall }: { beats: Beat[]; label: string; tall?: boolean }) {
   if (!beats.length) return null;
   const most = Math.max(1, ...beats.map((b) => b.size));
   const bad = beats.filter((b) => b.tone === "bad").length;
@@ -190,8 +190,8 @@ function Pulse({ beats, label, tall }: { beats: Beat[]; label: string; tall?: bo
   );
 }
 
-type Endpoint = { id: string; url: string; events: string[]; enabled: boolean; failures: number };
-type Delivery = {
+export type Endpoint = { id: string; url: string; events: string[]; enabled: boolean; failures: number };
+export type Delivery = {
   id: string;
   status: string;
   attempts: number;
@@ -203,6 +203,53 @@ type Delivery = {
   url: string;
 };
 
+async function sendWaiting(reload: () => void) {
+  const { sent } = await api<{ sent: number }>("webhooks/deliver", {});
+  toast(sent ? `Sent ${sent} waiting ${sent === 1 ? "event" : "events"}.` : "Nothing is waiting to be sent.");
+  reload();
+}
+
+export const Deliveries = ({ rows, reload }: { rows: Delivery[]; reload: () => void }) => (
+  <Table
+    caption="Recent deliveries"
+    rows={rows}
+    id={(d) => d.id}
+    columns={[
+      {
+        head: "Event",
+        cell: (d) => (
+          <div>
+            <strong>{d.kind}</strong>
+            <small>{d.url}</small>
+          </div>
+        ),
+      },
+      { head: "State", cell: (d) => <Status of={d.status} /> },
+      {
+        head: "Answer",
+        cell: (d) => d.error ?? (d.code ? `${d.code} in ${d.took_ms} ms` : <span className="soft">Not sent yet</span>),
+      },
+      { head: "When", cell: (d) => when(d.updated_at) },
+      {
+        head: "Actions",
+        end: true,
+        cell: (d) =>
+          d.status === "PENDING" ? null : (
+            <Action
+              tone="quiet"
+              run={async () => {
+                await api(`webhooks/deliveries/${d.id}/retry`, {});
+                await sendWaiting(reload);
+              }}
+            >
+              Send again
+            </Action>
+          ),
+      },
+    ]}
+  />
+);
+
 export function Webhooks() {
   const load = useLoad<{ endpoints: Endpoint[]; deliveries: Delivery[]; events: string[] }>("webhooks/endpoints");
   const [adding, setAdding] = useState(false);
@@ -211,11 +258,7 @@ export function Webhooks() {
     await api(`webhooks/endpoints/${e.id}/${action}`, {});
     load.reload();
   };
-  async function send() {
-    const { sent } = await api<{ sent: number }>("webhooks/deliver", {});
-    toast(sent ? `Sent ${sent} waiting ${sent === 1 ? "event" : "events"}.` : "Nothing is waiting to be sent.");
-    load.reload();
-  }
+  const send = () => sendWaiting(load.reload);
   return (
     <>
       <Head title="Webhooks" object="soundbox" about="NexusPay calls your server when something happens, and tries 8 times if it does not answer.">
@@ -250,7 +293,9 @@ export function Webhooks() {
                         <Glyph icon={Webhook} tone={e.enabled ? "" : "none"} size={56} />
                         <span className={`status ${!e.enabled ? "none" : e.failures ? "bad" : "good"}`}>{!e.enabled ? "Off" : e.failures ? `${e.failures} failed` : "On"}</span>
                       </div>
-                      <code>{e.url}</code>
+                      <Open to={"/webhooks/" + e.id}>
+                        <code>{e.url}</code>
+                      </Open>
                       <Pulse label="Recent deliveries" beats={recent.map((d) => ({ id: d.id, tone: d.status === "FAILED" ? "bad" : d.status === "PENDING" ? "warn" : "good", size: d.took_ms ?? 0, text: d.kind }))} />
                       <small>{e.events.length ? `${e.events.length} kinds of event` : "Every event"}</small>
                       <div className="row">
@@ -279,44 +324,7 @@ export function Webhooks() {
                   <h2>Recent deliveries</h2>
                   <Action run={send}>Send waiting events now</Action>
                 </div>
-                <Table
-                  caption="Recent deliveries"
-                  rows={deliveries}
-                  id={(d) => d.id}
-                  columns={[
-                    {
-                      head: "Event",
-                      cell: (d) => (
-                        <div>
-                          <strong>{d.kind}</strong>
-                          <small>{d.url}</small>
-                        </div>
-                      ),
-                    },
-                    { head: "State", cell: (d) => <Status of={d.status} /> },
-                    {
-                      head: "Answer",
-                      cell: (d) => d.error ?? (d.code ? `${d.code} in ${d.took_ms} ms` : <span className="soft">Not sent yet</span>),
-                    },
-                    { head: "When", cell: (d) => when(d.updated_at) },
-                    {
-                      head: "Actions",
-                      end: true,
-                      cell: (d) =>
-                        d.status === "PENDING" ? null : (
-                          <Action
-                            tone="quiet"
-                            run={async () => {
-                              await api(`webhooks/deliveries/${d.id}/retry`, {});
-                              await send();
-                            }}
-                          >
-                            Send again
-                          </Action>
-                        ),
-                    },
-                  ]}
-                />
+                <Deliveries rows={deliveries} reload={load.reload} />
               </section>
             )}
           </div>
@@ -368,7 +376,7 @@ export function Webhooks() {
   );
 }
 
-type ApiRequest = {
+export type ApiRequest = {
   id: number;
   method: string;
   path: string;
@@ -428,9 +436,15 @@ export function Requests() {
                       head: "Request",
                       cell: (r) => (
                         <div>
-                          <code title={r.request_id}>
-                            {r.method} {r.path.replace("/api/v1", "")}
-                          </code>
+                          <details>
+                            <summary>
+                              <code>
+                                {r.method} {r.path.replace("/api/v1", "")}
+                              </code>
+                            </summary>
+                            <small>Quote this id if you ask for help</small>
+                            <CopyText value={r.request_id} label={r.request_id} />
+                          </details>
                         </div>
                       ),
                     },

@@ -935,14 +935,19 @@ def rotate(request: Request, body: Login):
 
 
 @api.get("/audit")
-def history(request: Request, before: int | None = Query(None, ge=1)):
+def history(
+    request: Request,
+    before: int | None = Query(None, ge=1),
+    user: UUID | None = None,
+):
     with pool.connection() as db:
         who = actor(db, request, "audit:read")
         rows = db.execute(
             """SELECT a.id,a.action,a.target,a.detail,a.ip,a.created_at,a.api_key,u.name,u.email
             FROM audit a LEFT JOIN users u ON u.id=a.user_id
-            WHERE a.merchant=%s AND a.id<coalesce(%s::bigint,9223372036854775807) ORDER BY a.id DESC LIMIT 50""",
-            (who.mid, before),
+            WHERE a.merchant=%s AND a.id<coalesce(%s::bigint,9223372036854775807)
+            AND (%s::uuid IS NULL OR a.user_id=%s) ORDER BY a.id DESC LIMIT 50""",
+            (who.mid, before, user, user),
         ).fetchall()
         return ok(rows)
 

@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
+  ArrowLeft,
   Building2,
   ChartLine,
   ChevronDown,
@@ -93,6 +94,7 @@ const NAV: [heading: string, icon: LucideIcon, items: Item[]][] = [
 export function Head({
   title,
   about,
+  back,
   children,
   object,
   card,
@@ -101,6 +103,8 @@ export function Head({
   title: ReactNode;
   /** What the page is for. It waits behind a button beside the title. */
   about?: ReactNode;
+  /** The page this one was opened from. */
+  back?: [to: string, name: string];
   children?: ReactNode;
   /** What stands beside the heading: an object, a payment card, or a shop counter showing a total. */
   object?: ObjectName;
@@ -114,6 +118,12 @@ export function Head({
   return (
     <div className={total ? "head tall panel" : "head panel"}>
       <div>
+        {back && (
+          <Link to={back[0]} className="back">
+            <ArrowLeft size={18} aria-hidden="true" />
+            {back[1]}
+          </Link>
+        )}
         <div className="title">
           <h1>{title}</h1>
           {about && <Hint>{about}</Hint>}
@@ -324,7 +334,7 @@ export default function Shell() {
           <nav aria-label="Workspace">
             {groups.map(([heading, Group, items]) => (
               // One group is open at a time, so the menu stays short.
-              <details key={heading} name="rail" open={items.some(([path]) => pathname.startsWith(path))}>
+              <details key={heading} name="rail" open={items.some(([path]) => pathname.startsWith(path)) || (heading === "Payments" && pathname === "/explore")}>
                 <summary>
                   <Group size={20} aria-hidden="true" />
                   {heading}

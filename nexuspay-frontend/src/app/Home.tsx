@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowRight,
   Check,
@@ -10,14 +10,15 @@ import {
   Link2,
   Plus,
   ReceiptText,
+  Store,
   TrendingDown,
   TrendingUp,
   Undo2,
   UserPlus,
 } from "lucide-react";
-import { CURRENCIES, money, useLoad, type Page, type Payment } from "../lib/api";
+import { CURRENCIES, api, behind, money, useLoad, type Page, type Payment } from "../lib/api";
 import { Bars, GhostChart, Trend, type Day } from "../ui/charts";
-import { Button, Load, Select, Serial, Table } from "../ui/kit";
+import { Action, Button, Load, Select, Serial, Table } from "../ui/kit";
 import { Glyph, Meter, Tile, kindIcon } from "../ui/pictures";
 import { NewPayment, PAYMENT_COLUMNS, REASON_ICONS, reason } from "./Payments";
 import { Head, useMe } from "./Shell";
@@ -64,6 +65,9 @@ export default function Home() {
   // Start with the currency of the newest payment until someone picks another.
   const currency = picked || recent.data?.items[0]?.currency || "INR";
   const load = useLoad<Insights>(recent.data || recent.error ? `insights?currency=${currency}&days=${days}` : null);
+  const go = useNavigate();
+  const to = (more: Parameters<typeof behind>[0]) => behind({ days, currency, ...more });
+  const hasSample = me.workspaces.some((w) => w.business_name.endsWith("(sample)"));
   const empty = recent.data && !recent.data.items.length;
   return (
     <>
@@ -79,6 +83,19 @@ export default function Home() {
             <Link className="btn plain" to="/links">
               Share a payment link
             </Link>
+          )}
+          {!hasSample && (
+            <Action
+              tone="quiet"
+              ask="You get a separate workspace with four months of made-up payments. Yours stays as it is, and you can switch between them in the menu."
+              run={async () => {
+                await api("account/sample", {});
+                location.assign("/dashboard");
+              }}
+            >
+              <Store size={18} aria-hidden="true" />
+              See a full sample shop
+            </Action>
           )}
         </div>
       </Head>
@@ -113,7 +130,9 @@ export default function Home() {
                 <section className="sheet lead-chart">
                   <div className="row apart">
                     <div className="row">
-                      <h2>Received</h2>
+                      <h2>
+                        <Link to={to({ metric: "captured" })}>Received</Link>
+                      </h2>
                       <Change now={current.captured} before={previous.captured} days={days} />
                     </div>
                     <div className="row">
@@ -134,14 +153,14 @@ export default function Home() {
                   <div className="sum">
                     <Serial value={money(current.captured, currency)} />
                   </div>
-                  {current.captured || current.refunded ? <Trend days={series} currency={currency} /> : <GhostChart />}
+                  {current.captured || current.refunded ? <Trend days={series} currency={currency} onPick={(day) => go(to({ day, days: undefined }))} /> : <GhostChart />}
                 </section>
                 <div className="tiles">
-                  <Tile icon={CircleCheck} label="Success rate" value={tried ? `${rate}%` : "–"} tone="good">
+                  <Tile icon={CircleCheck} label="Success rate" value={tried ? `${rate}%` : "–"} tone="good" to={to({ metric: "success" })}>
                     <Meter value={rate} label="Share of payments that worked" tone="good" />
                   </Tile>
-                  <Tile icon={ReceiptText} label="Average payment" value={money(current.succeeded ? Math.round(current.captured / current.succeeded) : 0, currency)} />
-                  <Tile icon={Undo2} label="Refunded" value={money(current.refunded, currency)} tone="coral">
+                  <Tile icon={ReceiptText} label="Average payment" value={money(current.succeeded ? Math.round(current.captured / current.succeeded) : 0, currency)} to={to({ metric: "average" })} />
+                  <Tile icon={Undo2} label="Refunded" value={money(current.refunded, currency)} tone="coral" to={to({ metric: "refunded" })}>
                     <Meter value={current.refunded} max={current.captured} label="Share of money refunded" tone="coral" />
                   </Tile>
                 </div>
@@ -150,12 +169,12 @@ export default function Home() {
                 <div className="halves">
                   <section className="sheet">
                     <h2>How people paid</h2>
-                    <Bars rows={methods.map((m) => ({ name: METHODS[m.name] ?? m.name, value: m.captured, text: money(m.captured, currency), icon: kindIcon(m.name) }))} />
+                    <Bars rows={methods.map((m) => ({ name: METHODS[m.name] ?? m.name, value: m.captured, text: money(m.captured, currency), icon: kindIcon(m.name), to: to({ type: m.name, kind: "paid" }) }))} />
                   </section>
                   <section className="sheet">
                     <h2>Why payments failed</h2>
                     {declines.length ? (
-                      <Bars rows={declines.map((d) => ({ name: reason(d.name), value: d.payments, text: String(d.payments), icon: REASON_ICONS[d.name] ?? CircleX, tone: "coral" }))} />
+                      <Bars rows={declines.map((d) => ({ name: reason(d.name), value: d.payments, text: String(d.payments), icon: REASON_ICONS[d.name] ?? CircleX, tone: "coral", to: to({ reason: d.name }) }))} />
                     ) : (
                       <div className="calm">
                         <Glyph icon={Check} tone="good" size={64} />

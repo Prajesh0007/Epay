@@ -98,6 +98,11 @@ export type Payment = {
   created_at: string;
   instrument: Instrument | null;
   payer_email: string | null;
+  customer_id: string | null;
+  link_id: string | null;
+  coupon_id: string | null;
+  /** Only when one payment is asked for. */
+  payout_id?: string | null;
   description: string | null;
   decline_code: string | null;
   risk_score: number;
@@ -119,7 +124,12 @@ export type PayLink = {
   customer_name: string | null;
   customer_email: string | null;
   items: { name: string; quantity: number; unit_amount: number }[];
+  description: string;
+  subtotal: number;
   tax: number;
+  tax_rate: number;
+  allow_codes: boolean;
+  customer_id: string | null;
   open_amount: boolean;
 };
 export type Customer = {
@@ -131,6 +141,10 @@ export type Customer = {
   spent: Record<string, number>;
   created_at: string;
 };
+
+/** The page with everything behind a number: `behind({ kind: "failed", days: 30, currency })`. */
+export const behind = (filter: Record<string, string | number | undefined | null>) =>
+  "/explore?" + new URLSearchParams(Object.entries(filter).flatMap(([k, v]) => (v === undefined || v === null || v === "" ? [] : [[k, String(v)]])));
 
 export const CURRENCIES = ["INR", "USD", "EUR", "GBP"];
 export const money = (minor: number, currency: string) =>

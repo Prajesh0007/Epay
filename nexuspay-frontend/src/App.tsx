@@ -18,6 +18,17 @@ const Invite = page(gate, "Invite");
 const Checkout = page(() => import("./pages/Checkout"), "default");
 const Shell = page(() => import("./app/Shell"), "default");
 const Home = page(() => import("./app/Home"), "default");
+const Explore = page(() => import("./app/Explore"), "default");
+const details = () => import("./app/Details");
+const CouponPage = page(details, "CouponPage");
+const CustomerPage = page(details, "CustomerPage");
+const DisputePage = page(details, "DisputePage");
+const KeyPage = page(details, "KeyPage");
+const LinkPage = page(details, "LinkPage");
+const MemberPage = page(details, "MemberPage");
+const PayoutPage = page(details, "PayoutPage");
+const PlanPage = page(details, "PlanPage");
+const WebhookPage = page(details, "WebhookPage");
 const Analytics = page(() => import("./app/Analytics"), "default");
 const payments = () => import("./app/Payments");
 const Payments = page(payments, "Payments");
@@ -119,6 +130,17 @@ const Pages = () => (
       <Route element={<Inside />}>
         <Route path="/dashboard" element={<Home />} />
         <Route path="/analytics" element={<Analytics />} />
+        <Route path="/explore" element={<Explore />} />
+        <Route path="/links/:id" element={<LinkPage />} />
+        <Route path="/invoices/:id" element={<LinkPage />} />
+        <Route path="/customers/:id" element={<CustomerPage />} />
+        <Route path="/discounts/:id" element={<CouponPage />} />
+        <Route path="/billing/:id" element={<PlanPage />} />
+        <Route path="/balances/:id" element={<PayoutPage />} />
+        <Route path="/disputes/:id" element={<DisputePage />} />
+        <Route path="/developer/:id" element={<KeyPage />} />
+        <Route path="/webhooks/:id" element={<WebhookPage />} />
+        <Route path="/team/:id" element={<MemberPage />} />
         <Route path="/payments" element={<Payments />} />
         <Route path="/payments/:id" element={<PaymentPage />} />
         <Route path="/transactions" element={<Navigate to="/payments" replace />} />

@@ -26,7 +26,7 @@ import {
 } from "lucide-react";
 import { api, day, useLoad, when, type Role } from "../lib/api";
 import { Action, Button, Dialog, Empty, Field, Form, Load, Secret, Select, Status, Table, message, text, toast } from "../ui/kit";
-import { Avatar, Glyph } from "../ui/pictures";
+import { Avatar, Glyph, Open } from "../ui/pictures";
 import { Head, useMe } from "./Shell";
 
 type Member = {
@@ -39,11 +39,11 @@ type Member = {
   last_seen: string | null;
 };
 type Invitation = { id: string; email: string; role: Role; expires: string };
-type TeamData = { members: Member[]; invitations: Invitation[]; roles: Record<Role, string[]> };
+export type TeamData = { members: Member[]; invitations: Invitation[]; roles: Record<Role, string[]> };
 
 const ORDER: Role[] = ["owner", "admin", "finance", "developer", "support", "viewer"];
-const title = (role: string) => role[0].toUpperCase() + role.slice(1);
-const ABILITIES: [name: string, permission: string][] = [
+export const title = (role: string) => role[0].toUpperCase() + role.slice(1);
+export const ABILITIES: [name: string, permission: string][] = [
   ["See payments, customers and balances", "payments:read"],
   ["Refund, share links, answer disputes", "refunds:write"],
   ["Create and capture test payments", "payments:write"],
@@ -113,10 +113,10 @@ export function Team() {
                     </span>
                   </div>
                   <div>
-                    <strong>
+                    <Open to={"/team/" + m.id}>
                       {m.name || m.email}
                       {m.id === me.user_id && " (you)"}
-                    </strong>
+                    </Open>
                     <small>{m.email}</small>
                   </div>
                   <span className="count" title="Last active">
@@ -269,7 +269,7 @@ export function Team() {
   );
 }
 
-type Entry = {
+export type Entry = {
   id: number;
   action: string;
   target: string;
@@ -299,6 +299,41 @@ const AREAS: Record<string, LucideIcon> = {
   webhook: Webhook,
   dispute: Scale,
 };
+export const ActivityTable = ({ rows }: { rows: Entry[] }) => (
+  <Table
+    caption="Activity"
+    rows={rows}
+    id={(r) => String(r.id)}
+    columns={[
+      {
+        head: "Change",
+        cell: (r) => (
+          <details>
+            <summary className="person">
+              <Glyph icon={AREAS[r.action.split(".")[0]] ?? History} size={40} />
+              <span className="sentence">{r.action.replaceAll(/[._]/g, " ")}</span>
+            </summary>
+            <pre className="payload">{JSON.stringify({ target: r.target, ...r.detail }, null, 2)}</pre>
+          </details>
+        ),
+      },
+      {
+        head: "By",
+        cell: (r) => {
+          const who = r.name || r.email || (r.api_key ? `Key ${r.api_key}` : "Platform");
+          return (
+            <span className="person" title={r.ip ? `From ${r.ip}` : undefined}>
+              <Avatar name={who} size={32} />
+              {who}
+            </span>
+          );
+        },
+      },
+      { head: "When", cell: (r) => when(r.created_at), end: true },
+    ]}
+  />
+);
+
 export function Activity() {
   const [before, setBefore] = useState<number[]>([]);
   const last = before.at(-1);
@@ -311,38 +346,7 @@ export function Activity() {
           {(rows) => (
             <>
               {rows.length ? (
-                <Table
-                  caption="Activity"
-                  rows={rows}
-                  id={(r) => String(r.id)}
-                  columns={[
-                    {
-                      head: "Change",
-                      cell: (r) => (
-                        <details>
-                          <summary className="person">
-                            <Glyph icon={AREAS[r.action.split(".")[0]] ?? History} size={40} />
-                            <span className="sentence">{r.action.replaceAll(/[._]/g, " ")}</span>
-                          </summary>
-                          <pre className="payload">{JSON.stringify({ target: r.target, ...r.detail }, null, 2)}</pre>
-                        </details>
-                      ),
-                    },
-                    {
-                      head: "By",
-                      cell: (r) => {
-                        const who = r.name || r.email || (r.api_key ? `Key ${r.api_key}` : "Platform");
-                        return (
-                          <span className="person" title={r.ip ? `From ${r.ip}` : undefined}>
-                            <Avatar name={who} size={32} />
-                            {who}
-                          </span>
-                        );
-                      },
-                    },
-                    { head: "When", cell: (r) => when(r.created_at), end: true },
-                  ]}
-                />
+                <ActivityTable rows={rows} />
               ) : (
                 <Empty title={last ? "Nothing older" : "No activity yet"} />
               )}

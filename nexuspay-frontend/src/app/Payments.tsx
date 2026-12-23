@@ -16,6 +16,7 @@ import {
   ShieldAlert,
   ShoppingBag,
   Smartphone,
+  TicketPercent,
   Undo2,
   WalletMinimal,
   type LucideIcon,
@@ -23,6 +24,7 @@ import {
 import {
   CURRENCIES,
   api,
+  behind,
   minor,
   money,
   useLoad,
@@ -50,7 +52,7 @@ import {
   toast,
   type Column,
 } from "../ui/kit";
-import { Avatar, Glyph, Journey, Meter, PaidWith, Split, type Stop } from "../ui/pictures";
+import { Avatar, Glyph, Journey, Meter, Open, PaidWith, Split, type Stop } from "../ui/pictures";
 import { Head, useMe } from "./Shell";
 
 const TESTS: [string, string][] = [
@@ -98,7 +100,7 @@ export const PAYMENT_COLUMNS: Column<Payment>[] = [
   {
     head: "Payment",
     cell: (p) => (
-      <Link to={`/payments/${p.id}`} className="person big">
+      <Link to={`/payments/${p.id}`} className="opens person big">
         <PaidWith i={p.instrument} method={p.method} />
         <span>
           {money(p.amount, p.currency)}
@@ -342,7 +344,7 @@ function journey(p: Payment, t?: Timeline): Stop[] {
     { icon: Check, name: "Captured", detail: at("payment.captured"), done: paid },
     ...(p.refunded ? [{ icon: Undo2, name: "Refund sent", detail: at("refund.processed"), done: true, tone: "coral" }] : []),
     ...(disputed ? [{ icon: ShieldAlert, name: "Disputed", detail: at("dispute.created"), done: true, tone: "coral" }] : []),
-    { icon: Landmark, name: "Paid out", done: false },
+    { icon: Landmark, name: "Paid out", done: !!p.payout_id },
   ];
 }
 
@@ -372,7 +374,7 @@ export function PaymentPage() {
   const sandbox = p.method === "sandbox";
   return (
     <>
-      <Head title={`Payment of ${money(p.amount, p.currency)}`} card={card}>
+      <Head title={`Payment of ${money(p.amount, p.currency)}`} card={card} back={["/payments", "Payments"]}>
         <div className="row">
           <Status of={p.status} />
           {sandbox && p.status === "AUTHORIZED" && can("payments:write") && (
@@ -440,18 +442,18 @@ export function PaymentPage() {
         <section className="sheet about">
           <div className="person">
             <PaidWith i={p.instrument} method={p.method} />
-            <strong>{way(p.instrument, p.method)}</strong>
+            <Open to={behind({ type: p.instrument?.type ?? p.method, currency: p.currency })}>{way(p.instrument, p.method)}</Open>
           </div>
           {p.payer_email && (
             <div className="person">
               <Avatar name={p.payer_email} />
-              <strong>{p.payer_email}</strong>
+              <Open to={p.customer_id ? "/customers/" + p.customer_id : behind({ email: p.payer_email, currency: p.currency })}>{p.payer_email}</Open>
             </div>
           )}
           {p.description && (
             <div className="person">
               <Glyph icon={ShoppingBag} />
-              <strong>{p.description}</strong>
+              {p.link_id ? <Open to={"/links/" + p.link_id}>{p.description}</Open> : <strong>{p.description}</strong>}
             </div>
           )}
           <div className="stack">
@@ -462,6 +464,18 @@ export function PaymentPage() {
             <Meter value={p.risk_score} label="Risk score" tone={p.risk_score >= 60 ? "coral" : "good"} />
             {!!p.risk_reasons.length && <small>{p.risk_reasons.map(risk).join(", ")}</small>}
           </div>
+          {p.payout_id && (
+            <div className="person">
+              <Glyph icon={Landmark} />
+              <Open to={"/balances/" + p.payout_id}>Its payout</Open>
+            </div>
+          )}
+          {p.coupon_id && (
+            <div className="person">
+              <Glyph icon={TicketPercent} />
+              <Open to={"/discounts/" + p.coupon_id}>Discount code</Open>
+            </div>
+          )}
           <CopyText value={p.id} label="Copy payment id" />
           {!!refunds.data?.length && (
             <ul className="stack">

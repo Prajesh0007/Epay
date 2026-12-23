@@ -10,9 +10,11 @@ from uuid import uuid4
 import access
 import cbor2
 import core
+import sample
 from conftest import browser, data, refused, send
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.hashes import SHA256
+from reconcile import discrepancies
 
 
 def b64(raw):
@@ -413,3 +415,163 @@ def test_analytics(owner, join, client):
         )
     )
     assert read(stranger)["current"]["customers"] == 0
+
+
+def test_details_behind_every_number(owner, client):
+    coupon = data(send(owner, "coupons", {"code": "TEN", "percent": 10}))
+    link = make_link(owner, allow_codes=True, reusable=True, tax_rate=1800)
+    first = data(pay(link, code="TEN"))
+    data(pay(link))
+    data(pay(link, "upi_success", email="b@example.org"))
+    data(pay(link, "card_declined"))
+    data(send(owner, f"payments/{first['id']}/refund", {"amount": 6200}))
+
+    def both(**q):
+        """The number on a detail page and the list under it must agree."""
+        q = {"currency": "INR"} | q
+        seen = data(owner.get("/api/v1/explore", params=q))
+        items = data(owner.get("/api/v1/payments", params=q))["items"]
+        assert seen["current"]["payments"] == len(items)
+        assert seen["current"]["captured"] == sum(p["captured"] for p in items)
+        assert sum(d["payments"] for d in seen["series"]) == len(items)
+        assert sum(s["payments"] for s in seen["states"]) == len(items)
+        return seen
+
+    counts = {
+        "paid": 3, "kept": 2, "refunded": 1, "failed": 1, "held": 0, "taxed": 3,
+        "discounted": 1, "disputed": 0, "returning": 1, "clearing": 3, "cleared": 0,
+    }  # fmt: skip
+    for kind, n in counts.items():
+        assert both(kind=kind)["current"]["payments"] == n, kind
+    assert both()["current"]["payments"] == 4
+    assert both(type="upi")["people"][0]["name"] == "b@example.org"
+    assert both(reason="card_declined")["current"]["failed"] == 1
+    assert both(status="PARTIAL")["current"]["refunded"] == 6200
+    assert both(link=link["id"])["current"]["payments"] == 4
+    assert both(coupon=coupon["id"])["current"]["discount"] == 10000
+    assert both(email="B@example.org")["current"]["payments"] == 1
+    assert both(currency="USD")["current"]["payments"] == 0
+    assert both(payout=str(uuid4()))["current"]["payments"] == 0
+    assert both(plan=str(uuid4()))["current"]["payments"] == 0
+    hours = data(owner.get("/api/v1/analytics", params={"offset": 330}))["hours"]
+    for h in hours:
+        cell = both(weekday=h["day"], hour=h["hour"], offset=330, days=30)
+        assert cell["current"]["payments"] == h["payments"]
+
+    # The same totals as Analytics, with the period before beside them.
+    seen, wide = both(days=30), data(owner.get("/api/v1/analytics"))
+    assert len(seen["series"]) == 30
+    for side in ("current", "previous"):
+        assert all(wide[side][name] == n for name, n in seen[side].items())
+    busy = next(d["day"] for d in seen["series"] if d["payments"])
+    assert both(day=busy)["previous"] is None
+
+    person = data(owner.get("/api/v1/customers"))["items"][0]
+    detail = data(owner.get(f"/api/v1/customers/{person['id']}"))
+    assert (
+        detail["email"] == person["email"]
+        and detail["currencies"][0]["currency"] == "INR"
+    )
+    assert both(customer=person["id"])["current"]["succeeded"] == person["payments"]
+    assert data(owner.get(f"/api/v1/payment-links/{link['id']}"))["url"] == link["url"]
+    listed = lambda state: len(
+        data(owner.get("/api/v1/payment-links", params={"state": state}))["items"]
+    )
+    assert [listed(s) for s in ("open", "paid", "overdue", "closed")] == [1, 1, 0, 0]
+    sheet = owner.get("/api/v1/exports/payments.csv", params={"kind": "failed"})
+    assert len(sheet.text.strip().splitlines()) == 2
+
+    # Filters accept only what they name, and nobody sees another workspace.
+    for bad in (
+        {"kind": "x' OR 1=1"},
+        {"days": 9000},
+        {"customer": "1"},
+        {"hour": 24},
+        {},
+    ):
+        assert owner.get("/api/v1/explore", params=bad).status_code == 422, bad
+    assert client.get("/api/v1/explore?currency=INR").status_code == 401
+    stranger = browser()
+    data(
+        send(
+            stranger,
+            "merchants/signup",
+            {
+                "email": uuid4().hex + "@example.org",
+                "password": uuid4().hex,
+                "business_name": "B",
+            },
+        )
+    )
+    for q in (
+        {"link": link["id"]},
+        {"customer": person["id"]},
+        {"coupon": coupon["id"]},
+        {},
+    ):
+        assert (
+            data(stranger.get("/api/v1/explore", params={"currency": "INR"} | q))[
+                "current"
+            ]["payments"]
+            == 0
+        )
+        assert data(stranger.get("/api/v1/payments", params=q))["items"] == []
+    assert stranger.get(f"/api/v1/customers/{person['id']}").status_code == 404
+    assert stranger.get(f"/api/v1/payment-links/{link['id']}").status_code == 404
+
+
+def test_sample_shop(owner, join):
+    mine = data(owner.get("/api/v1/merchants/me"))["id"]
+    viewer = join("viewer")
+    data(send(owner, "account/sample"))
+    me = data(owner.get("/api/v1/merchants/me"))
+    assert (
+        me["id"] != mine
+        and me["business_name"] == sample.NAME
+        and me["role"] == "owner"
+    )
+    assert {w["id"] for w in me["workspaces"]} == {mine, me["id"]}
+
+    seen = data(owner.get("/api/v1/analytics"))
+    assert all(seen["current"][name] for name in seen["current"]), seen["current"]
+    assert all(seen["standing"].values()) and len(seen["methods"]) >= 3
+    assert seen["current"]["captured"] > seen["previous"]["captured"] > 0
+    for path in ("customers", "invoices", "payment-links"):
+        assert data(owner.get("/api/v1/" + path))["items"], path
+    for path in (
+        "coupons",
+        "subscriptions",
+        "disputes",
+        "merchants/settlements",
+        "logs",
+    ):
+        assert data(owner.get("/api/v1/" + path)), path
+    funds = data(owner.get("/api/v1/merchants/balance"))[0]
+    assert funds["available"] > 0 and funds["clearing"] > 0 and funds["paid_out"] > 0
+    # What is ready on the Balance page is what its detail page adds up to.
+    ready = data(
+        owner.get("/api/v1/explore", params={"currency": "INR", "kind": "cleared"})
+    )["current"]
+    assert funds["available"] == ready["captured"] - ready["refunded"]
+    first = data(owner.get("/api/v1/merchants/settlements"))[0]
+    batch = data(
+        owner.get("/api/v1/explore", params={"currency": "INR", "payout": first["id"]})
+    )["current"]
+    assert batch["payments"] == first["payments"]
+    inside = data(owner.get("/api/v1/payments", params={"payout": first["id"]}))[
+        "items"
+    ][0]
+    assert (
+        data(owner.get(f"/api/v1/payments/{inside['id']}"))["payout_id"] == first["id"]
+    )
+    data(send(owner, "merchants/settlements/trigger"))
+    with core.pool.connection() as db:
+        assert not discrepancies(db)
+
+    # Asking again opens the same shop, and the real workspace never changed.
+    data(send(owner, "account/switch", {"merchant": mine}))
+    assert data(owner.get("/api/v1/payments"))["items"] == []
+    data(send(owner, "account/sample"))
+    assert data(owner.get("/api/v1/merchants/me"))["id"] == me["id"]
+    data(send(viewer, "account/sample"))
+    assert data(viewer.get("/api/v1/merchants/me"))["id"] != me["id"]

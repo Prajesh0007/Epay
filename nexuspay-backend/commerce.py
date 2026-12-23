@@ -211,6 +211,27 @@ def customers(
         return ok({"items": rows[:20], "page": page, "has_more": len(rows) > 20})
 
 
+@api.get("/customers/{cid}")
+def customer(request: Request, cid: UUID):
+    with pool.connection() as db:
+        who = actor(db, request, "customers:read")
+        row = db.execute(
+            "SELECT * FROM customers WHERE id=%s AND merchant=%s", (cid, who.mid)
+        ).fetchone()
+        require(row, "Customer not found", 404)
+        currencies = db.execute(
+            "SELECT currency,count(*) AS payments FROM payments WHERE merchant=%s AND customer_id=%s GROUP BY 1 ORDER BY 2 DESC",
+            (who.mid, cid),
+        ).fetchall()
+        sent = db.execute(
+            "SELECT * FROM links WHERE merchant=%s AND customer_id=%s ORDER BY created_at DESC LIMIT 20",
+            (who.mid, cid),
+        ).fetchall()
+        return ok(
+            row | {"currencies": currencies, "links": [shareable(r) for r in sent]}
+        )
+
+
 @api.get("/search")
 def search(request: Request, q: str = Query(min_length=2, max_length=80)):
     """Find anything by a name, an email, a reference or the start of an id."""
@@ -314,20 +335,46 @@ def create_invoice(request: Request, body: Link):
     return mutate(request, body, run, "links:write")
 
 
+LINK_STATES = {
+    None: "true",
+    "open": "l.status='ACTIVE' AND (l.expires IS NULL OR l.expires>now())",
+    "paid": "l.payments_count>0",
+    "overdue": "l.status='ACTIVE' AND l.due<now()",
+    "closed": "(l.status IN ('CANCELED','EXPIRED') OR l.status='ACTIVE' AND l.expires<=now())",
+}
+
+
 @api.get("/payment-links")
 @api.get("/invoices")
-def links(request: Request, page: int = Query(1, ge=1, le=100000)):
+def links(
+    request: Request,
+    page: int = Query(1, ge=1, le=100000),
+    state: Literal["open", "paid", "overdue", "closed"] | None = None,
+):
     kind = "invoice" if request.url.path.endswith("invoices") else "link"
     with pool.connection() as db:
         who = actor(db, request, "links:read")
         rows = db.execute(
-            """SELECT l.*,c.name AS customer_name,c.email AS customer_email FROM links l
+            f"""SELECT l.*,c.name AS customer_name,c.email AS customer_email FROM links l
             LEFT JOIN customers c ON c.id=l.customer_id
-            WHERE l.merchant=%s AND l.kind=%s ORDER BY l.created_at DESC LIMIT 21 OFFSET %s""",
+            WHERE l.merchant=%s AND l.kind=%s AND {LINK_STATES[state]} ORDER BY l.created_at DESC LIMIT 21 OFFSET %s""",
             (who.mid, kind, (page - 1) * 20),
         ).fetchall()
         items = [shareable(r) for r in rows[:20]]
         return ok({"items": items, "page": page, "has_more": len(rows) > 20})
+
+
+@api.get("/payment-links/{lid}")
+def link(request: Request, lid: UUID):
+    with pool.connection() as db:
+        who = actor(db, request, "links:read")
+        row = db.execute(
+            """SELECT l.*,c.name AS customer_name,c.email AS customer_email FROM links l
+            LEFT JOIN customers c ON c.id=l.customer_id WHERE l.id=%s AND l.merchant=%s""",
+            (lid, who.mid),
+        ).fetchone()
+        require(row, "Payment link not found", 404)
+        return ok(shareable(row))
 
 
 @api.post("/payment-links/{lid}/cancel")

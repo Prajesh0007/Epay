@@ -1,6 +1,21 @@
 import { useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { FileText, Plus, Repeat, Search, Share2, Trash2, Users } from "lucide-react";
+import {
+  CalendarClock,
+  Check,
+  CircleX,
+  Clock,
+  FileText,
+  LayoutGrid,
+  Plus,
+  Repeat,
+  Search,
+  Share2,
+  Trash2,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
+import { useSearchParams } from "react-router-dom";
 import { CURRENCIES, api, day, minor, money, useLoad, type Customer, type Page, type PayLink } from "../lib/api";
 import {
   Action,
@@ -18,7 +33,7 @@ import {
   text,
   toast,
 } from "../ui/kit";
-import { Avatar, Glyph, Meter } from "../ui/pictures";
+import { Avatar, Glyph, Meter, Open } from "../ui/pictures";
 import { Countdown } from "./Money";
 import { Head, useMe } from "./Shell";
 
@@ -217,14 +232,24 @@ function Create({ kind, onClose, onDone }: { kind: "link" | "invoice"; onClose: 
   );
 }
 
+export const linkClosed = (l: PayLink) => l.status === "ACTIVE" && !!l.expires && new Date(l.expires) < new Date();
+const LINK_STATES: [value: string, name: string, icon: LucideIcon][] = [
+  ["", "All", LayoutGrid],
+  ["open", "Open", Clock],
+  ["paid", "Paid", Check],
+  ["closed", "Closed", CircleX],
+];
+
 function Links({ kind }: { kind: "link" | "invoice" }) {
   const { can } = useMe();
   const invoice = kind === "invoice";
-  const [page, setPage] = useState(1);
-  const load = useLoad<Page<PayLink>>(`${invoice ? "invoices" : "payment-links"}?page=${page}`);
+  const [params, setParams] = useSearchParams();
+  const state = params.get("state") ?? "";
+  const page = Number(params.get("page")) || 1;
+  const show = (next: string, at = 1) => setParams({ ...(next && { state: next }), ...(at > 1 && { page: String(at) }) });
+  const load = useLoad<Page<PayLink>>(`${invoice ? "invoices" : "payment-links"}?page=${page}${state && "&state=" + state}`);
   const [creating, setCreating] = useState(false);
   const [sharing, setSharing] = useState<PayLink | null>(null);
-  const closed = (l: PayLink) => l.status === "ACTIVE" && !!l.expires && new Date(l.expires) < new Date();
   return (
     <>
       <Head
@@ -245,6 +270,14 @@ function Links({ kind }: { kind: "link" | "invoice" }) {
           </div>
         )}
       </Head>
+      <div className="chips" role="group" aria-label="State">
+        {[...LINK_STATES.slice(0, 3), ...(invoice ? ([["overdue", "Overdue", CalendarClock]] as typeof LINK_STATES) : []), LINK_STATES[3]].map(([value, name, Icon]) => (
+          <button type="button" key={name} aria-pressed={state === value} onClick={() => show(value)}>
+            <Icon size={18} aria-hidden="true" />
+            {name}
+          </button>
+        ))}
+      </div>
       <div>
         <Load from={load}>
           {(data) =>
@@ -252,7 +285,7 @@ function Links({ kind }: { kind: "link" | "invoice" }) {
               <>
                 <ul className="cards">
                   {data.items.map((l) => {
-                    const open = l.status === "ACTIVE" && !closed(l);
+                    const open = l.status === "ACTIVE" && !linkClosed(l);
                     return (
                       <li key={l.id} className="sheet">
                         <div className="row apart">
@@ -263,10 +296,10 @@ function Links({ kind }: { kind: "link" | "invoice" }) {
                               <QRCodeSVG value={l.url} size={56} aria-hidden="true" />
                             </button>
                           )}
-                          <Status of={closed(l) ? "EXPIRED" : l.status} />
+                          <Status of={linkClosed(l) ? "EXPIRED" : l.status} />
                         </div>
                         <strong className="price">{l.open_amount ? "Any amount" : money(l.amount, l.currency)}</strong>
-                        <span>{l.title}</span>
+                        <Open to={`/${invoice ? "invoices" : "links"}/${l.id}`}>{l.title}</Open>
                         {invoice ? (
                           <>
                             {l.customer_name && (
@@ -308,11 +341,11 @@ function Links({ kind }: { kind: "link" | "invoice" }) {
                     );
                   })}
                 </ul>
-                <Pager page={page} more={data.has_more} go={setPage} />
+                <Pager page={page} more={data.has_more} go={(n) => show(state, n)} />
               </>
             ) : (
               <div className="sheet">
-                <Empty title={invoice ? "No invoices yet" : "No payment links yet"} />
+                <Empty title={state ? "Nothing here" : invoice ? "No invoices yet" : "No payment links yet"} />
               </div>
             )
           }
@@ -336,7 +369,7 @@ function Links({ kind }: { kind: "link" | "invoice" }) {
 export const PaymentLinks = () => <Links key="link" kind="link" />;
 export const Invoices = () => <Links key="invoice" kind="invoice" />;
 
-type Coupon = {
+export type Coupon = {
   id: string;
   code: string;
   percent: number | null;
@@ -348,13 +381,13 @@ type Coupon = {
   expires: string | null;
   active: boolean;
 };
+export const couponState = (c: Coupon) =>
+  c.expires && new Date(c.expires) < new Date() ? "EXPIRED" : !c.active ? "PAUSED" : c.max_uses === c.uses ? "USED_UP" : "ACTIVE";
 export function Discounts() {
   const { can } = useMe();
   const load = useLoad<Coupon[]>("coupons");
   const [adding, setAdding] = useState(false);
   const [kind, setKind] = useState("percent");
-  const state = (c: Coupon) =>
-    c.expires && new Date(c.expires) < new Date() ? "EXPIRED" : !c.active ? "PAUSED" : c.max_uses === c.uses ? "USED_UP" : "ACTIVE";
   return (
     <>
       <Head title="Discounts" object="tag" about="Codes your customers can type at checkout, on links and invoices that accept them.">
@@ -373,7 +406,7 @@ export function Discounts() {
             rows.length ? (
               <ul className="cards">
                 {rows.map((c) => {
-                  const at = state(c);
+                  const at = couponState(c);
                   return (
                     <li key={c.id} className="ticket" data-off={at !== "ACTIVE"}>
                       <div>
@@ -382,7 +415,9 @@ export function Discounts() {
                       </div>
                       <div>
                         <div className="row apart">
-                          <code>{c.code}</code>
+                          <Open to={"/discounts/" + c.id}>
+                            <code>{c.code}</code>
+                          </Open>
                           <Status of={at} />
                         </div>
                         {c.max_uses ? (
@@ -514,7 +549,7 @@ export function Customers() {
                         <div className="person">
                           <Avatar name={c.name} />
                           <div>
-                            <strong>{c.name}</strong>
+                            <Open to={"/customers/" + c.id}>{c.name}</Open>
                             <small>{c.email}</small>
                           </div>
                         </div>
@@ -574,7 +609,7 @@ export function Customers() {
   );
 }
 
-type Plan = {
+export type Plan = {
   id: string;
   plan_name: string;
   amount: number;
@@ -582,6 +617,8 @@ type Plan = {
   period: string;
   status: string;
   due: string;
+  created_at: string;
+  customer_id: string | null;
   customer_name: string | null;
 };
 export function Plans() {
@@ -621,7 +658,7 @@ export function Plans() {
                       {money(p.amount, p.currency)}
                       <small>/{p.period === "Monthly" ? "month" : "year"}</small>
                     </strong>
-                    <span>{p.plan_name}</span>
+                    <Open to={"/billing/" + p.id}>{p.plan_name}</Open>
                     {p.customer_name && (
                       <span className="person">
                         <Avatar name={p.customer_name} size={32} />

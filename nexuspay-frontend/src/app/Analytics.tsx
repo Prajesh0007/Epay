@@ -1,42 +1,15 @@
 import { useState, type ReactNode } from "react";
-import {
-  BadgePercent,
-  Banknote,
-  CalendarClock,
-  CalendarDays,
-  ChartNoAxesColumn,
-  Check,
-  CircleCheck,
-  CircleX,
-  Clock,
-  CreditCard,
-  Crown,
-  Hand,
-  HeartHandshake,
-  Landmark,
-  Link2,
-  PiggyBank,
-  ReceiptText,
-  Repeat,
-  Scale,
-  Sigma,
-  Undo2,
-  UserPlus,
-  Users,
-  WalletMinimal,
-  type LucideIcon,
-} from "lucide-react";
-import { CURRENCIES, money, useLoad } from "../lib/api";
+import { CalendarClock, Check, Clock, CreditCard, Hand, Link2, PiggyBank, Repeat, UserPlus, type LucideIcon } from "lucide-react";
+import { Link } from "react-router-dom";
+import { CURRENCIES, behind, money, useLoad } from "../lib/api";
 import type { Day } from "../ui/charts";
 import { Load, Select } from "../ui/kit";
-import { Avatar, Glyph, Meter, kindIcon } from "../ui/pictures";
+import { Avatar, Glyph, Meter, Open, kindIcon } from "../ui/pictures";
+import { METRICS, share, type Counts, type MetricName } from "./Explore";
 import { Change, METHODS } from "./Home";
 import { Head } from "./Shell";
 
-type Count =
-  | "payments" | "succeeded" | "failed" | "captured" | "refunded" | "refunds" | "tax" | "discount"
-  | "largest" | "median" | "payers" | "returning" | "disputes" | "customers" | "links" | "links_paid";
-type Period = Record<Count, number>;
+type Period = Counts & { customers: number; links: number; links_paid: number };
 type Report = {
   current: Period;
   previous: Period;
@@ -46,16 +19,16 @@ type Report = {
   best: { email: string; spent: number; payments: number }[];
 };
 
-/** One number, how it changed, and its last days as small columns. */
-function Kpi({ icon, name, value, now, before, days, tone, falling, spark }: {
+/** One number, how it changed, and its last days as small columns. The whole card opens what is behind it. */
+function Kpi({ icon, name, value, to, now, before, days, tone, falling, spark }: {
   icon: LucideIcon;
   name: string;
   value: ReactNode;
+  to: string;
   now?: number;
   before?: number;
   days?: number;
   tone?: string;
-  /** Going down is the good direction, as for refunds. */
   falling?: boolean;
   spark?: number[];
 }) {
@@ -67,7 +40,7 @@ function Kpi({ icon, name, value, now, before, days, tone, falling, spark }: {
         {now !== undefined && <Change now={now} before={before ?? 0} days={days ?? 0} falling={falling} />}
       </div>
       <strong>{value}</strong>
-      <span>{name}</span>
+      <Open to={to}>{name}</Open>
       {spark ? (
         <div className="spark" aria-hidden="true">
           {spark.map((v, i) => (
@@ -89,20 +62,25 @@ function Kpi({ icon, name, value, now, before, days, tone, falling, spark }: {
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 /** Darker means busier. Hours are the reader's own. */
-function Heat({ hours }: { hours: Report["hours"] }) {
+function Heat({ hours, to }: { hours: Report["hours"]; to: (day: number, hour: number) => string }) {
   const most = Math.max(1, ...hours.map((h) => h.payments));
   const at = new Map(hours.map((h) => [`${h.day}-${h.hour}`, h.payments]));
   const top = hours.reduce<Report["hours"][number] | null>((best, h) => (!best || h.payments > best.payments ? h : best), null);
   const says = top ? `Busiest: ${DAYS[top.day - 1]} at ${top.hour}:00` : "No payments yet";
   return (
-    <div className="heat" role="img" aria-label={`Payments by weekday and hour. ${says}.`}>
+    <div className="heat" role="group" aria-label={`Payments by weekday and hour. ${says}.`}>
       {DAYS.map((name, d) => (
         <div key={name}>
           <span>{name}</span>
           {Array.from({ length: 24 }, (_, hour) => {
             const n = at.get(`${d + 1}-${hour}`) ?? 0;
             // Five steps of one color are easier to tell apart than a smooth fade.
-            return <i key={hour} data-step={n ? Math.ceil((n / most) * 5) : 0} title={`${name} ${hour}:00, ${n} ${n === 1 ? "payment" : "payments"}`} />;
+            const text = `${name} ${hour}:00, ${n} ${n === 1 ? "payment" : "payments"}`;
+            return n ? (
+              <Link key={hour} to={to(d + 1, hour)} data-step={Math.ceil((n / most) * 5)} title={text} aria-label={text} />
+            ) : (
+              <i key={hour} data-step={0} title={text} />
+            );
           })}
         </div>
       ))}
@@ -133,7 +111,7 @@ export default function Analytics() {
   const offset = -new Date().getTimezoneOffset();
   const load = useLoad<Report>(`analytics?currency=${currency}&days=${days}&offset=${offset}`);
   const daily = useLoad<{ series: Day[] }>(`insights?currency=${currency}&days=${days}`);
-  const spark = (pick: (d: Day) => number) => daily.data?.series.slice(-30).map(pick);
+  const sparks = (pick: (d: Day) => number) => daily.data?.series.slice(-30).map(pick);
   const cash = (n: number) => money(n, currency).replace(/\.00$/, "");
   return (
     <>
@@ -151,14 +129,17 @@ export default function Analytics() {
       </Head>
       <Load from={load}>
         {({ current: c, previous: p, standing, hours, methods, best }) => {
-          const share = (part: number, whole: number) => (whole ? Math.round((part / whole) * 100) : 0);
-          const rate = (r: Period) => share(r.succeeded, r.succeeded + r.failed);
-          const average = (r: Period) => (r.succeeded ? Math.round(r.captured / r.succeeded) : 0);
-          const kpi = { days };
+          const to = (more: Parameters<typeof behind>[0]) => behind({ days, currency, ...more });
+          const kpi = (id: MetricName, spark?: (d: Day) => number) => {
+            const m = METRICS[id];
+            const now = m.value(c);
+            const value = id === "daily" ? (now / days).toFixed(1) : m.as === "money" ? cash(now) : m.as === "percent" ? `${now}%` : now;
+            return <Kpi icon={m.icon} name={m.name} tone={m.tone} falling={m.falling} value={value} now={now} before={m.value(p)} days={days} spark={spark && sparks(spark)} to={to({ metric: id })} />;
+          };
           const funnel = [
-            { name: "Started", icon: CreditCard, value: c.payments },
-            { name: "Paid", icon: Check, value: c.succeeded },
-            { name: "Kept in full", icon: PiggyBank, value: c.succeeded - c.refunds },
+            { name: "Started", icon: CreditCard, value: c.payments, to: to({ metric: "payments" }) },
+            { name: "Paid", icon: Check, value: c.succeeded, to: to({ kind: "paid" }) },
+            { name: "Kept in full", icon: PiggyBank, value: c.succeeded - c.refunds, to: to({ kind: "kept" }) },
           ];
           return (
             <div className="stack roomy">
@@ -171,60 +152,60 @@ export default function Analytics() {
                   </span>
                 </div>
                 <ul className="kpis">
-                  <Kpi {...kpi} icon={Banknote} name="Received" value={cash(c.captured)} now={c.captured} before={p.captured} spark={spark((d) => d.captured)} />
-                  <Kpi {...kpi} icon={PiggyBank} tone="good" name="After refunds" value={cash(c.captured - c.refunded)} now={c.captured - c.refunded} before={p.captured - p.refunded} spark={spark((d) => Math.max(0, d.captured - d.refunded))} />
-                  <Kpi {...kpi} icon={ReceiptText} name="Average payment" value={cash(average(c))} now={average(c)} before={average(p)} />
-                  <Kpi {...kpi} icon={Sigma} name="Middle payment" value={cash(c.median)} now={c.median} before={p.median} />
-                  <Kpi {...kpi} icon={Crown} name="Largest payment" value={cash(c.largest)} now={c.largest} before={p.largest} />
-                  <Kpi {...kpi} icon={Landmark} name="Tax collected" value={cash(c.tax)} now={c.tax} before={p.tax} />
-                  <Kpi {...kpi} icon={BadgePercent} name="Discounts given" value={cash(c.discount)} now={c.discount} before={p.discount} falling />
-                  <Kpi {...kpi} icon={Undo2} tone="coral" name="Refunded" value={cash(c.refunded)} now={c.refunded} before={p.refunded} falling spark={spark((d) => d.refunded)} />
+                  {kpi("captured", (d) => d.captured)}
+                  {kpi("net", (d) => Math.max(0, d.captured - d.refunded))}
+                  {kpi("average")}
+                  {kpi("median")}
+                  {kpi("largest")}
+                  {kpi("tax")}
+                  {kpi("discount")}
+                  {kpi("refunded", (d) => d.refunded)}
                 </ul>
               </section>
               <section>
                 <h2>Payments</h2>
                 <ul className="kpis">
-                  <Kpi {...kpi} icon={ChartNoAxesColumn} name="Started" value={c.payments} now={c.payments} before={p.payments} spark={spark((d) => d.payments)} />
-                  <Kpi {...kpi} icon={Check} tone="good" name="Paid" value={c.succeeded} now={c.succeeded} before={p.succeeded} />
-                  <Kpi {...kpi} icon={CalendarDays} name="Payments a day" value={(c.payments / days).toFixed(1)} now={c.payments} before={p.payments} />
-                  <Kpi {...kpi} icon={CircleCheck} tone="good" name="Success rate" value={`${rate(c)}%`} now={rate(c)} before={rate(p)} />
-                  <Kpi {...kpi} icon={CircleX} tone="coral" name="Failed" value={c.failed} now={c.failed} before={p.failed} falling spark={spark((d) => d.failed)} />
-                  <Kpi {...kpi} icon={Undo2} name="Refund rate" value={`${share(c.refunds, c.succeeded)}%`} now={share(c.refunds, c.succeeded)} before={share(p.refunds, p.succeeded)} falling />
-                  <Kpi {...kpi} icon={Scale} name="Disputed" value={`${share(c.disputes, c.succeeded)}%`} now={share(c.disputes, c.succeeded)} before={share(p.disputes, p.succeeded)} falling />
-                  <Kpi {...kpi} icon={Link2} name="Links that got paid" value={`${share(c.links_paid, c.links)}%`} now={share(c.links_paid, c.links)} before={share(p.links_paid, p.links)} />
+                  {kpi("payments", (d) => d.payments)}
+                  {kpi("succeeded")}
+                  {kpi("daily")}
+                  {kpi("success")}
+                  {kpi("failed", (d) => d.failed)}
+                  {kpi("refund_rate")}
+                  {kpi("disputed")}
+                  <Kpi icon={Link2} name="Links that got paid" value={`${share(c.links_paid, c.links)}%`} now={share(c.links_paid, c.links)} before={share(p.links_paid, p.links)} days={days} to="/links?state=paid" />
                 </ul>
               </section>
               <section>
                 <h2>People</h2>
                 <ul className="kpis">
-                  <Kpi {...kpi} icon={Users} name="Paid you" value={c.payers} now={c.payers} before={p.payers} />
-                  <Kpi {...kpi} icon={UserPlus} name="New customers" value={c.customers} now={c.customers} before={p.customers} />
-                  <Kpi {...kpi} icon={HeartHandshake} name="Came back" value={`${share(c.returning, c.payers)}%`} now={share(c.returning, c.payers)} before={share(p.returning, p.payers)} />
-                  <Kpi {...kpi} icon={WalletMinimal} name="Spent by each" value={cash(c.payers ? Math.round((c.captured - c.refunded) / c.payers) : 0)} now={c.payers ? (c.captured - c.refunded) / c.payers : 0} before={p.payers ? (p.captured - p.refunded) / p.payers : 0} />
+                  {kpi("payers")}
+                  <Kpi icon={UserPlus} name="New customers" value={c.customers} now={c.customers} before={p.customers} days={days} to="/customers" />
+                  {kpi("returning")}
+                  {kpi("each")}
                 </ul>
               </section>
               <section>
                 <h2>Right now</h2>
                 <ul className="kpis">
-                  <Kpi icon={Repeat} name="Monthly from plans" value={cash(standing.monthly)} />
-                  <Kpi icon={Hand} tone="warn" name="On hold" value={cash(standing.on_hold)} />
-                  <Kpi icon={Clock} name="Unpaid invoices" value={cash(standing.unpaid)} />
-                  <Kpi icon={CalendarClock} tone={standing.overdue ? "coral" : "good"} name="Overdue invoices" value={standing.overdue} />
+                  <Kpi icon={Repeat} name="Monthly from plans" value={cash(standing.monthly)} to="/billing" />
+                  <Kpi icon={Hand} tone="warn" name="On hold" value={cash(standing.on_hold)} to={behind({ kind: "held", currency })} />
+                  <Kpi icon={Clock} name="Unpaid invoices" value={cash(standing.unpaid)} to="/invoices?state=open" />
+                  <Kpi icon={CalendarClock} tone={standing.overdue ? "coral" : "good"} name="Overdue invoices" value={standing.overdue} to="/invoices?state=overdue" />
                 </ul>
               </section>
               <section className="sheet">
                 <h2>When people pay</h2>
-                <Heat hours={hours} />
+                <Heat hours={hours} to={(weekday, hour) => to({ weekday, hour })} />
               </section>
               <div className="halves">
                 <section className="sheet">
                   <h2>From start to finish</h2>
                   <ol className="funnel">
-                    {funnel.map(({ name, icon, value }) => (
+                    {funnel.map(({ name, icon, value, to }) => (
                       <li key={name}>
                         <i style={{ width: `${Math.max(4, share(value, c.payments))}%` }} />
                         <Glyph icon={icon} size={40} />
-                        <span>{name}</span>
+                        <Open to={to}>{name}</Open>
                         <strong>{value}</strong>
                       </li>
                     ))}
@@ -238,7 +219,7 @@ export default function Analytics() {
                         <div className="row apart">
                           <span className="person">
                             <Glyph icon={kindIcon(m.name)} size={40} />
-                            {METHODS[m.name] ?? m.name}
+                            <Open to={to({ type: m.name })}>{METHODS[m.name] ?? m.name}</Open>
                           </span>
                           <strong>{share(m.succeeded, m.tried)}%</strong>
                         </div>
@@ -256,7 +237,7 @@ export default function Analytics() {
                         <div className="row apart">
                           <span className="person">
                             <Avatar name={b.email} size={40} />
-                            {b.email}
+                            <Open to={to({ email: b.email, kind: "paid" })}>{b.email}</Open>
                           </span>
                           <strong>{cash(b.spent)}</strong>
                         </div>

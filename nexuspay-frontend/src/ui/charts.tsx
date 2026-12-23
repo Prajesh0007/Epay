@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { LucideIcon } from "lucide-react";
+import { Link } from "react-router-dom";
 import { money } from "../lib/api";
-import { Glyph } from "./pictures";
+import { Glyph, Open } from "./pictures";
 
 export type Day = { day: string; captured: number; refunded: number; payments: number; failed: number };
 
@@ -33,7 +34,7 @@ function column(x: number, from: number, to: number, w: number) {
 }
 
 /** Money in rises above the line and money out hangs below it, one column a day on one scale. */
-export function Trend({ days, currency }: { days: Day[]; currency: string }) {
+export function Trend({ days, currency, onPick }: { days: Day[]; currency: string; onPick?: (day: string) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(720);
   const [at, setAt] = useState<number | null>(null);
@@ -74,6 +75,7 @@ export function Trend({ days, currency }: { days: Day[]; currency: string }) {
     setAt(Math.min(days.length - 1, Math.max(0, Math.floor((e.clientX - left - pad.left) / step))));
   }
   function move(e: KeyboardEvent) {
+    if (e.key === "Enter" && picked?.payments) onPick?.(picked.day);
     const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
     if (!by) return;
     e.preventDefault();
@@ -88,16 +90,21 @@ export function Trend({ days, currency }: { days: Day[]; currency: string }) {
           height={height}
           tabIndex={0}
           role="img"
-          aria-label={`Money received and refunded per day in ${currency}. Use the left and right arrow keys to read each day.`}
+          aria-label={`Money received and refunded per day in ${currency}. Use the left and right arrow keys to read each day${onPick ? ", and Enter to open it" : ""}.`}
           onPointerMove={point}
           onPointerLeave={() => setAt(null)}
           onKeyDown={move}
+          onClick={() => picked?.payments && onPick?.(picked.day)}
+          style={{ cursor: onPick && picked?.payments ? "pointer" : undefined }}
           onBlur={() => setAt(null)}
         >
           <line className="grid" x1={0} x2={width} y1={pad.top} y2={pad.top} />
-          <text x={0} y={pad.top - 8}>
-            {short.format(up / 100)}
-          </text>
+          {/* The tallest column names itself, so the top line stays quiet beside it. */}
+          {(at !== null || edge(best) > 110) && (
+            <text x={0} y={pad.top - 8}>
+              {short.format(up / 100)}
+            </text>
+          )}
           {days.map((d, i) => (
             <g key={d.day} className={at !== null && at !== i ? "dim" : undefined}>
               {d.captured > 0 && <path className="bar one" d={column(x(i), zero - 1, zero - Math.max(3, d.captured * scale), w)} />}
@@ -172,18 +179,55 @@ export function Trend({ days, currency }: { days: Day[]; currency: string }) {
 }
 
 /** Ranked amounts. Every bar carries its picture, name and value, so one color is enough. */
-export function Bars({ rows }: { rows: { name: string; value: number; text: string; icon: LucideIcon; tone?: string }[] }) {
+export function Bars({ rows }: { rows: { name: string; value: number; text: string; icon: LucideIcon; tone?: string; to?: string }[] }) {
   const most = Math.max(1, ...rows.map((r) => r.value));
   return (
     <ul className="bars">
       {rows.map((r) => (
         <li key={r.name}>
           <Glyph icon={r.icon} tone={r.tone} size={46} />
-          <span>{r.name}</span>
+          <span>{r.to ? <Open to={r.to}>{r.name}</Open> : r.name}</span>
           <strong>{r.text}</strong>
           <i style={{ width: `${Math.max(2, (r.value / most) * 100)}%` }} />
         </li>
       ))}
     </ul>
+  );
+}
+
+/** One value for each day. A day with something in it opens that day. */
+export function DayBars({ days, name, tone = "one" }: { days: { day: string; value: number; text: string; to?: string }[]; name: string; tone?: string }) {
+  const most = Math.max(0, ...days.map((d) => d.value));
+  const peak = days.findIndex((d) => d.value === most);
+  const ticks = [days[0], days[Math.floor((days.length - 1) / 2)], days[days.length - 1]];
+  if (!most) return <GhostChart />;
+  return (
+    <figure className={`day-bars ${tone}`} aria-label={`${name} for each day`}>
+      <div>
+        {days.map((d, i) => {
+          const bar = (
+            <>
+              <i style={{ height: `${d.value > 0 ? Math.max(3, (d.value / most) * 100) : 0}%` }} />
+              <span className={i > days.length / 2 ? "left" : undefined}>
+                <strong>{d.text}</strong>
+                {label(d.day)}
+              </span>
+            </>
+          );
+          return d.to && d.value > 0 ? (
+            <Link key={d.day} to={d.to} className={i === peak ? "peak" : undefined}>
+              {bar}
+            </Link>
+          ) : (
+            <div key={d.day}>{bar}</div>
+          );
+        })}
+      </div>
+      <figcaption>
+        {ticks.map((d) => (
+          <small key={d.day}>{label(d.day)}</small>
+        ))}
+      </figcaption>
+    </figure>
   );
 }

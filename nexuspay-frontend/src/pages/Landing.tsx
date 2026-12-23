@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { ArrowDownLeft, CreditCard, Fingerprint, Gauge, Lock, Network, ScrollText, Undo2, type LucideIcon } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUpRight, CodeXml, CreditCard, Fingerprint, Gauge, Lock, Network, ScrollText, type LucideIcon } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useTheme } from "../lib/theme";
 import Magnet from "../reactbits/Magnet";
@@ -340,8 +340,19 @@ const FACTS: [icon: LucideIcon, name: string, text: string][] = [
 
 const CARD = { "--spotlight-card-surface": "var(--glass)", "--spotlight-card-shadow": "var(--cast)" } as CSSProperties;
 
+const HERO = [
+  { brand: "Visa", number: "•••• •••• •••• 4829", holder: "NEXUS BUSINESS" },
+  { brand: "RuPay", number: "•••• •••• •••• 0008", holder: "NEXUS BUSINESS" },
+  { brand: "Mastercard", number: "•••• •••• •••• 4444", holder: "NEXUS BUSINESS" },
+];
+const HERO_REAR = [
+  { brand: "", number: "•••• 1036" },
+  { brand: "Visa", number: "•••• •••• •••• 7750", color: "#161c78" },
+];
+
 export default function Landing() {
   const { night } = useTheme();
+  const [front, setFront] = useState(0);
   return (
     <div className="site">
       <a className="skip" href="#main">
@@ -353,54 +364,55 @@ export default function Landing() {
           NexusPay
         </Link>
         <nav className="glass" aria-label="Page">
-          <a href="#platform">How it works</a>
+          <a href="#platform">Platform</a>
           <a href="#tools">Tools</a>
           <a href="#developers">Developers</a>
           <a href="#security">Security</a>
-          <Link to="/login">Sign in</Link>
         </nav>
         <LookSwitch />
-        <Link className="btn primary" to="/register">
-          Create account
+        <Link className="sign-in" to="/login">
+          Sign in
+        </Link>
+        <Link className="btn ink" to="/register">
+          Get started
+          <ArrowUpRight size={18} aria-hidden="true" />
         </Link>
       </header>
       <main id="main">
         <div className="hero panel">
-          <Stage mode="hero" cards={FACES} side={0.46} clear={0.08} silk />
+          <Stage mode="hero" cards={[HERO[front], ...HERO_REAR]} side={0.46} />
           <div className="copy">
+            <p className="eyebrow">Payment infrastructure</p>
             <h1>
-              Payments <span>in motion</span>
+              Payments
+              <br /> in <span>motion.</span>
             </h1>
-            <p>
-              Checkout, invoices, refunds, disputes and payouts in test mode, with every rupee traced from the first tap to
-              the last transfer.
-            </p>
+            <p>Accept payments, track every transaction, and manage your money from one workspace.</p>
             <div className="row">
               <Magnet padding={60} magnetStrength={7} maxOffset={9}>
                 <Link className="btn primary" to="/register">
                   Start building
+                  <ArrowRight size={19} aria-hidden="true" />
                 </Link>
               </Magnet>
               <a className="btn plain" href="#developers">
+                <CodeXml size={19} aria-hidden="true" />
                 Explore API
               </a>
             </div>
           </div>
-          <div className="chip glass" aria-hidden="true">
-            <ArrowDownLeft />
-            <div>
-              Payment received
-              <small>RuPay 0008</small>
-            </div>
-            <b>₹2,500.00</b>
-          </div>
-          <div className="chip back glass" aria-hidden="true">
-            <Undo2 />
-            <div>
-              Refund sent
-              <small>Handwoven stole</small>
-            </div>
-            <b>₹500.00</b>
+          <a className="explore" href="#platform">
+            <span className="glass">
+              <ArrowDown size={18} aria-hidden="true" />
+            </span>
+            Scroll to explore
+          </a>
+          <div className="faces" role="group" aria-label="Card on top">
+            <small aria-hidden="true">0{front + 1}</small>
+            {HERO.map((card, i) => (
+              <button key={card.brand} type="button" aria-pressed={i === front} aria-label={card.brand} onClick={() => setFront(i)} />
+            ))}
+            <small aria-hidden="true">0{HERO.length}</small>
           </div>
         </div>
         <Story />

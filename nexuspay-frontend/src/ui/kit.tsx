@@ -405,6 +405,7 @@ const STATES: Record<string, [text: string, tone: string]> = {
   suspended: ["Suspended", "bad"],
 };
 const ICONS = { good: Check, info: Undo2, warn: Clock, bad: CircleX, none: Ban };
+export const stateName = (of: string) => STATES[of]?.[0] ?? of;
 export function Status({ of }: { of: string }) {
   const [label, tone] = STATES[of] ?? [of, "none"];
   const Icon = ICONS[tone as keyof typeof ICONS];

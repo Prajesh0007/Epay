@@ -15,7 +15,7 @@ import {
   type Texture,
 } from "three";
 import { bar, bend, cut, facing, plate, ring, turned, wheel, wire } from "./parts";
-import { app, cardBack, cardFront, INK, letter, screen, slip, soundboxFace, struck, TURN, type CardFace, type Materials } from "./studio";
+import { app, cardBack, cardFront, digits, INK, letter, screen, slip, soundboxFace, struck, TURN, type CardFace, type Materials } from "./studio";
 
 export type Made = { group: Group; move?: (time: number) => void };
 export type ObjectName =
@@ -59,12 +59,12 @@ export const CARD_H = 2.14;
 /** The contact plate: eight pads cut apart by fine grooves, set into the surface. */
 function contacts(m: Materials, w = 0.42, h = 0.34) {
   const group = new Group();
-  add(group, cut(plate(w, h, h * 0.2), 0.012, 0.004), m.night);
+  add(group, cut(plate(w, h, h * 0.2), 0.012, 0.004), m.mist);
   const pw = w * 0.31;
   const ph = h * 0.2;
   for (let i = 0; i < 4; i++)
-    for (const side of [-1, 1]) add(group, cut(plate(pw, ph, ph * 0.2), 0.012, 0.003, 5), m.steel, side * (w * 0.31), (1.5 - i) * h * 0.232, 0.009);
-  add(group, cut(plate(w * 0.24, h * 0.62, w * 0.06), 0.012, 0.003, 6), m.steel, 0, 0, 0.009);
+    for (const side of [-1, 1]) add(group, cut(plate(pw, ph, ph * 0.2), 0.012, 0.003, 5), m.chip, side * (w * 0.31), (1.5 - i) * h * 0.232, 0.009);
+  add(group, cut(plate(w * 0.24, h * 0.62, w * 0.06), 0.012, 0.003, 6), m.chip, 0, 0, 0.009);
   return group;
 }
 
@@ -72,7 +72,9 @@ export function card(m: Materials, face: CardFace, frosted = false) {
   const group = new Group();
   const outline = plate(CARD_W, CARD_H, 0.19);
   if (frosted) {
-    add(group, cut(outline, 0.05, 0.016), m.frost);
+    add(group, cut(outline, 0.05, 0.016), m.ice).castShadow = false;
+    const ink = new MeshPhysicalMaterial({ map: digits(face.number), transparent: true, roughness: 0.4 });
+    add(group, new PlaneGeometry(CARD_W, CARD_H), ink, 0, 0, 0.045).castShadow = false;
     return { group, print: (_: CardFace) => {} };
   }
   // Two printed sheets with a white core between them, as on a real card.

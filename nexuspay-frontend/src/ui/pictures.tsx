@@ -10,6 +10,7 @@ import {
   Wallet,
   type LucideIcon,
 } from "lucide-react";
+import { Link } from "react-router-dom";
 import type { Instrument } from "../lib/api";
 
 const sum = (text: string) => [...text].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7);
@@ -24,6 +25,13 @@ export function Avatar({ name, size = 44 }: { name: string; size?: number }) {
     </span>
   );
 }
+
+/** A link that covers the whole card or row it stands in. Buttons beside it still work on their own. */
+export const Open = ({ to, className = "", children }: { to: string; className?: string; children: ReactNode }) => (
+  <Link to={to} className={`opens ${className}`}>
+    {children}
+  </Link>
+);
 
 /** An icon in a soft tile. */
 export function Glyph({ icon: Icon, tone = "", size = 44 }: { icon: LucideIcon; tone?: string; size?: number }) {
@@ -95,12 +103,12 @@ export function Split({ parts }: { parts: Part[] }) {
 }
 
 /** One number with an icon, and room for a picture under it. */
-export function Tile({ icon, label, value, tone, children }: { icon: LucideIcon; label: string; value: ReactNode; tone?: string; children?: ReactNode }) {
+export function Tile({ icon, label, value, tone, to, children }: { icon: LucideIcon; label: string; value: ReactNode; tone?: string; to?: string; children?: ReactNode }) {
   return (
     <section className="sheet tile">
       <div>
         <Glyph icon={icon} tone={tone} />
-        <h2>{label}</h2>
+        <h2>{to ? <Open to={to}>{label}</Open> : label}</h2>
       </div>
       <strong>{value}</strong>
       {children}
