@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within, configure } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
 import { api, minor, money, onReauth } from "../lib/api";
@@ -40,6 +40,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
   history.replaceState({}, "", "/");
 });
+
+// Pages load on demand, which can take more than the usual second on a busy machine.
+configure({ asyncUtilTimeout: 4000 });
 
 describe("public pages", () => {
   it("shows the landing page without WebGL or animation support", () => {

@@ -18,6 +18,7 @@ const Invite = page(gate, "Invite");
 const Checkout = page(() => import("./pages/Checkout"), "default");
 const Shell = page(() => import("./app/Shell"), "default");
 const Home = page(() => import("./app/Home"), "default");
+const Integrate = page(() => import("./app/Integrate"), "default");
 const Explore = page(() => import("./app/Explore"), "default");
 const details = () => import("./app/Details");
 const CouponPage = page(details, "CouponPage");
@@ -130,6 +131,7 @@ const Pages = () => (
       <Route element={<Inside />}>
         <Route path="/dashboard" element={<Home />} />
         <Route path="/analytics" element={<Analytics />} />
+        <Route path="/integrate" element={<Integrate />} />
         <Route path="/explore" element={<Explore />} />
         <Route path="/links/:id" element={<LinkPage />} />
         <Route path="/invoices/:id" element={<LinkPage />} />

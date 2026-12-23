@@ -1,8 +1,12 @@
 """Browser check of the whole product on a loopback sandbox. Creates one synthetic workspace."""
 
+import json
 import os
 import re
 import secrets
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
+from urllib.request import Request, urlopen
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -18,6 +22,7 @@ PAGES = {
     "balances": "Balance",
     "disputes": "Disputes",
     "risk": "Risk",
+    "integrate": "Integrate",
     "developer": "API keys",
     "webhooks": "Webhooks",
     "logs": "Events",
@@ -95,6 +100,88 @@ def sell_with_a_link(page, origin, browser):
     buyer.get_by_role("button", name=re.compile("Confirm")).click()
     expect(buyer.get_by_role("heading", name="Payment received")).to_be_visible()
     buyer.context.close()
+
+
+def pay_from_another_site(page, origin, browser):
+    """A shop on another address uses the button and its own server, and pays by UPI and by bank."""
+    made = page.request.post(
+        origin + "/api/v1/api-keys",
+        data={
+            "name": "Shop",
+            "scopes": ["links:write", "payments:read"],
+            "expires": None,
+        },
+        headers={"X-Nexus-Request": "1"},
+    )
+    assert made.ok, made.text()
+    key = {"Authorization": "Bearer " + made.json()["data"]["secret"]}
+
+    class Shop(BaseHTTPRequestHandler):
+        """The other website and its server. Only the server knows the key and the price."""
+
+        def do_GET(self):
+            self.answer(
+                "text/html",
+                f"""<script src="{origin}/nexuspay.js"></script><button id="pay">Pay now</button><output></output><script>
+                document.getElementById("pay").onclick = () => NexusPay.open(
+                  fetch("/checkout", {{ method: "POST" }}).then((r) => r.json()).then((r) => r.url),
+                  {{ onPaid: (p) => (document.querySelector("output").textContent = p.payment_id) }});
+                </script>""",
+            )
+
+        def do_POST(self):
+            order = {"title": "Order 1042", "amount": 129900, "currency": "INR"}
+            request = Request(
+                origin + "/api/v1/payment-links",
+                json.dumps(order).encode(),
+                key
+                | {
+                    "Content-Type": "application/json",
+                    "Idempotency-Key": secrets.token_hex(12),
+                },
+            )
+            link = json.load(urlopen(request, timeout=10))["data"]
+            self.answer("application/json", json.dumps({"url": link["url"]}))
+
+        def answer(self, kind, body):
+            self.send_response(200)
+            self.send_header("Content-Type", kind)
+            self.end_headers()
+            self.wfile.write(body.encode())
+
+        def log_message(self, *_):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Shop)
+    Thread(target=server.serve_forever, daemon=True).start()
+    site = f"http://127.0.0.1:{server.server_port}"
+    # Its own browser profile, so nothing of the seller's session is there.
+    shop = browser.new_context().new_page()
+    for way, code in (("success", None), ("Nexus Test Bank", "123456")):
+        shop.goto(site + "/")
+        with shop.expect_popup() as opened:
+            shop.locator("#pay").click()
+        window = opened.value
+        window.get_by_label("Email for the receipt").fill("buyer@example.org")
+        if way == "success":
+            window.locator(".choice").filter(has_text="failure").click()
+            button(window, "Pay ₹1,299.00").click()
+            window.get_by_text("declined in the UPI app").wait_for()
+            assert shop.locator("output").inner_text() == ""
+        window.locator(".choice").filter(has_text=way).click()
+        button(window, "Pay ₹1,299.00").click()
+        if code:
+            window.get_by_role("textbox", name="Bank code").fill(code)
+            button(window, "Confirm payment").click()
+        expect(shop.locator("output")).not_to_be_empty(timeout=5000)
+        pid = shop.locator("output").inner_text()
+        proof = page.request.get(f"{origin}/api/v1/payments/{pid}", headers=key)
+        proof = proof.json()["data"]
+        assert (proof["status"], proof["captured"]) == ("CAPTURED", 129900), proof
+        with window.expect_event("close"):
+            window.get_by_role("button", name=re.compile("^Back to")).click()
+    shop.context.close()
+    server.shutdown()
 
 
 def use_a_passkey(page, origin):
@@ -205,6 +292,7 @@ def check():
         sign_up(page, origin)
         pay_and_refund(page)
         sell_with_a_link(page, origin, browser)
+        pay_from_another_site(page, origin, browser)
         use_a_passkey(page, origin)
         visit_everything(page, origin)
         opened = open_everything(page, origin)
@@ -216,7 +304,7 @@ def check():
         assert not errors, errors
         browser.close()
         print(
-            f"Payments, checkout, passkeys, every page in two sizes, {opened} kinds of detail and sign-out passed"
+            f"Payments, checkout, another website, passkeys, every page in two sizes, {opened} kinds of detail and sign-out passed"
         )
 
 

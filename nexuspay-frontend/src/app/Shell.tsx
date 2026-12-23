@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
+  Blocks,
   Building2,
   ChartLine,
   ChevronDown,
@@ -72,6 +73,7 @@ const NAV: [heading: string, icon: LucideIcon, items: Item[]][] = [
     "Developers",
     CodeXml,
     [
+      ["/integrate", "Integrate", Blocks],
       ["/developer", "API keys", KeyRound, "keys:write"],
       ["/webhooks", "Webhooks", Webhook, "webhooks:write"],
       ["/logs", "Events", ScrollText, "events:read"],

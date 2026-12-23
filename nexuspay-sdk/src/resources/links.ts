@@ -14,6 +14,10 @@ export class Links {
   list(query?: PageQuery) {
     return this.client.get<Page<Link>>(this.path, query);
   }
+  /** Its `status` is PAID, or its `payments_count` grows, once somebody has paid. */
+  fetch(linkId: string) {
+    return this.client.get<Link>(`/payment-links/${id(linkId)}`);
+  }
   cancel(linkId: string, key?: string) {
     return this.client.post<Link>(`/payment-links/${id(linkId)}/cancel`, {}, key);
   }

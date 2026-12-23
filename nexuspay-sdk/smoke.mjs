@@ -77,6 +77,7 @@ const customer = await gateway.customers.save({
 assert.equal((await gateway.customers.list({ q: "asha" })).items[0].id, customer.id);
 const link = await gateway.paymentLinks.create({ title: "Stole", ...price });
 assert.match(link.url, /\/pay\/[\w-]{20,}$/);
+assert.equal((await gateway.paymentLinks.fetch(link.id)).url, link.url);
 assert.equal((await gateway.paymentLinks.cancel(link.id)).status, "CANCELED");
 const bill = await gateway.invoices.create({
   title: "Bill",

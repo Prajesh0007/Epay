@@ -83,6 +83,17 @@ A person can belong to several workspaces, with a different role in each.
 
 `python manage.py promote you@example.com` lets an operator see and suspend workspaces. It cannot be granted from the website.
 
+## Add payments to another website
+
+The **Integrate** page in the dashboard has this code with your own links filled in, and the same for Node.js, Python and PHP.
+
+```html
+<script src="https://YOUR-GATEWAY/nexuspay.js"></script>
+<button data-nexuspay="PAYMENT LINK" data-success="/thanks">Pay now</button>
+```
+
+Checkout opens in its own window, and your page hears the result at once through `data-success`, the `nexuspay:paid` event or `NexusPay.open(link, { onPaid })`. That message is for the customer's screen only. Ship after a webhook, or after your server reads the payment from the API.
+
 ## Use the API
 
 Create a key on the API keys page and tick only the scopes it needs. Amounts are whole numbers of the smallest unit, such as paise or cents.

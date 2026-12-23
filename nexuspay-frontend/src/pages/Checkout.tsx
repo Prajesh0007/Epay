@@ -105,6 +105,10 @@ function Pay({ slug, bill }: { slug: string; bill: Bill }) {
   }, [bill.business_name]);
   const paid = receipt && ["CAPTURED", "AUTHORIZED"].includes(receipt.status);
   const failed = receipt?.status === "FAILED";
+  useEffect(() => {
+    // Tells the shop's page that opened this window. It is a hint for the customer, never proof for the shop.
+    if (paid) window.opener?.postMessage({ type: "nexuspay.paid", payment_id: receipt.id, status: receipt.status }, "*");
+  }, [paid, receipt]);
 
   return (
     <main className="checkout">
@@ -189,6 +193,11 @@ function Pay({ slug, bill }: { slug: string; bill: Bill }) {
             </dl>
             <div className="row">
               <Button onClick={() => window.print()}>Print receipt</Button>
+              {window.opener && !receipt.return_url && (
+                <Button tone="primary" onClick={() => window.close()}>
+                  Back to {bill.business_name}
+                </Button>
+              )}
               {receipt.return_url && (
                 <a className="btn primary" href={receipt.return_url} rel="noreferrer">
                   Return to {bill.business_name}

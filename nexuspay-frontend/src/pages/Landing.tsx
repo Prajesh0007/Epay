@@ -137,7 +137,7 @@ function Outcomes() {
 
 /** Arrow keys move between tabs, as people expect from a tab list. */
 type TabsProps = { label: string; id: string; names: ReactNode[]; pick: number; onPick: (i: number) => void; glass?: boolean };
-function Tabs({ label, id, names, pick, onPick, glass }: TabsProps) {
+export function Tabs({ label, id, names, pick, onPick, glass }: TabsProps) {
   return (
     <div role="tablist" aria-label={label} className={glass ? "glass" : undefined}>
       {names.map((name, i) => (
