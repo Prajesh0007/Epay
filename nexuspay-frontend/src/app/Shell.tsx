@@ -324,7 +324,6 @@ export default function Shell() {
             ) : (
               <div>
                 <strong>{me.business_name}</strong>
-                <small style={{ display: "block" }}>Test mode</small>
               </div>
             )}
           </div>

@@ -232,18 +232,25 @@ def start_session(db, req, response, user, mid, strong=False):
 @api.post("/merchants/signup")
 def signup(body: Signup, req: Request, response: Response, background: BackgroundTasks):
     email = body.email.lower()
+    require(
+        limit("signup:" + str(req.state.ip), 60, 3600),
+        "Too many new accounts from this network. Try again in an hour.",
+        429,
+        "rate_limited",
+    )
+    taken = "This email already has an account. Sign in instead."
     hashed = usable_password(body.password, email.split("@")[0])
     with pool.connection() as db:
         user = db.execute(
             "INSERT INTO users(email,name,password_hash) VALUES(%s,%s,%s) ON CONFLICT DO NOTHING RETURNING *",
             (email, body.name.strip() or body.business_name, hashed),
         ).fetchone()
-        require(user, "Account unavailable", 409)
+        require(user, taken, 409, "account_exists")
         shop = db.execute(
             "INSERT INTO merchants(email,business_name) VALUES(%s,%s) ON CONFLICT DO NOTHING RETURNING id,email,business_name",
             (email, body.business_name),
         ).fetchone()
-        require(shop, "Account unavailable", 409)
+        require(shop, taken, 409, "account_exists")
         db.execute(
             "INSERT INTO members(merchant,user_id,role) VALUES(%s,%s,'owner')",
             (shop["id"], user["id"]),

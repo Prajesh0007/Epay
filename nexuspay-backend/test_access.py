@@ -2,15 +2,19 @@
 
 import os
 import re
+import secrets
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from uuid import uuid4
 
 import access
 import core
+import main
 import psycopg
 import pytest
 from conftest import browser, data, forget_limits, refused, send
+from fastapi.testclient import TestClient
 
 
 def code(secret, offset=0):
@@ -148,6 +152,35 @@ def test_every_private_route_refuses_strangers(client):
             assert not r.json().get("success")
             checked += 1
     assert checked > 50
+
+
+def test_a_whole_class_can_join_at_once(client):
+    """Twenty people on one address sign up, leave and come back at the same moment."""
+    forget_limits()
+    at = (f"198.51.100.{secrets.randbelow(250) + 1}", 4000)
+    people = [
+        {"email": f"Student.{uuid4().hex}@example.org", "password": uuid4().hex}
+        for _ in range(20)
+    ]
+    visitor = lambda: TestClient(main.app, client=at, headers={"X-Nexus-Request": "1"})
+
+    def join(who):
+        c = visitor()
+        return send(c, "merchants/signup", who | {"business_name": "Shop"}), c
+
+    def back(who):
+        return send(visitor(), "merchants/login", who | {"email": who["email"].lower()})
+
+    with ThreadPoolExecutor(20) as pool:
+        joined = list(pool.map(join, people))
+        assert [r.status_code for r, _ in joined] == [200] * 20
+        assert len({data(c.get("/api/v1/merchants/me"))["id"] for _, c in joined}) == 20
+        assert [r.status_code for r in pool.map(back, people)] == [200] * 20
+    again = refused(join(people[0])[0], 409, "account_exists")
+    assert "Sign in instead" in again["description"]
+    odd = people[0] | {"email": "someone@nowhere", "business_name": "Shop"}
+    said = refused(send(visitor(), "merchants/signup", odd), 422)["description"]
+    assert said == "Enter a valid email address."
 
 
 def make_admin(c, two_step=True):

@@ -93,7 +93,7 @@ secure = origin.startswith("https://")
 
 def password_work(fn, *args):
     # Limit Argon2 memory use before taking additional database connections.
-    require(hash_slots.acquire(timeout=1), "Authentication busy. Retry later.", 503)
+    require(hash_slots.acquire(timeout=8), "Authentication busy. Retry later.", 503)
     try:
         return fn(*args)
     finally:
@@ -188,6 +188,8 @@ async def problem(request, exc):
 @app.exception_handler(RequestValidationError)
 async def invalid(request, exc):
     issue = exc.errors()[0]
+    if issue["loc"][-1] == "email":
+        return error(422, "Enter a valid email address.", "invalid_request")
     return error(422, f"{issue['loc'][-1]}: {issue['msg']}", "invalid_request")
 
 
@@ -334,7 +336,8 @@ async def screen(req, call_next):
             await run_in_threadpool(initialize)
             auth = path.rstrip("/").endswith(AUTH_PATHS)
             # A whole office can share one address.
-            maximum = 10 if auth else 900
+            # Each account has its own, stricter limit on wrong passwords.
+            maximum = 60 if auth else 900
             if not await run_in_threadpool(
                 limit, ("auth:" if auth else "api:") + str(ip), maximum
             ):
