@@ -38,7 +38,7 @@ export function Mark() {
 export function LookSwitch() {
   const { night, toggle } = useTheme();
   return (
-    <button type="button" className="look glass" onClick={toggle}>
+    <button type="button" className="look glass" onClick={(e) => toggle(e.currentTarget)}>
       {night ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
       <span>{night ? "Light look" : "Night look"}</span>
     </button>

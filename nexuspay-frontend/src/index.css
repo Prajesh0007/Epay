@@ -2801,3 +2801,16 @@ a.price:hover {
 .halves > .stack {
   align-content: start;
 }
+
+/* Changing the look: the new one washes over a still picture of the old one. */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+html[data-wave] * {
+  transition: none !important;
+}

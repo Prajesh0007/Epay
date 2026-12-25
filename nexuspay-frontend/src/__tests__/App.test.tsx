@@ -1,3 +1,4 @@
+import { wave } from "../lib/theme";
 import { cleanup, fireEvent, render, screen, waitFor, within, configure } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
@@ -258,6 +259,19 @@ describe("workspace", () => {
     serve({ "merchants/me": [{ status: 503 }] });
     open("/dashboard");
     expect(await screen.findByRole("alert")).toHaveTextContent("Refused merchants/me");
+  });
+});
+
+describe("changing the look", () => {
+  it("ends with a wave that covers every corner", () => {
+    for (const [x, y] of [[40, 700], [1300, 30], [0, 0]]) {
+      const shapes = wave(x, y, 1360, 860);
+      // Shapes can only be animated into each other when they have the same number of points.
+      expect(new Set(shapes.map((s) => s.split(",").length)).size).toBe(1);
+      const last = shapes[shapes.length - 1].match(/-?[\d.]+px -?[\d.]+px/g)!.map((p) => p.split(" ").map(parseFloat));
+      const nearest = Math.min(...last.map(([a, b]) => Math.hypot(a - x, b - y)));
+      expect(nearest).toBeGreaterThan(Math.hypot(Math.max(x, 1360 - x), Math.max(y, 860 - y)));
+    }
   });
 });
 
