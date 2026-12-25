@@ -150,29 +150,109 @@ def test_every_private_route_refuses_strangers(client):
     assert checked > 50
 
 
-def test_platform_admin_is_hidden_and_needs_two_factor(owner):
-    refused(owner.get("/api/v1/admin/merchants"), 404)
+def make_admin(c, two_step=True):
+    if two_step:
+        setup = data(send(c, "account/2fa/setup"))
+        data(send(c, "account/2fa/enable", {"code": code(setup["secret"])}))
     with core.pool.connection() as db:
         db.execute(
-            "UPDATE users SET platform_admin=true WHERE email=%s",
-            (owner.login["email"],),
+            "UPDATE users SET platform_admin=true WHERE email=%s", (c.login["email"],)
         )
-    refused(owner.get("/api/v1/admin/merchants"), 403)
-    setup = data(send(owner, "account/2fa/setup"))
-    data(send(owner, "account/2fa/enable", {"code": code(setup["secret"])}))
+
+
+ADMIN = "/api/v1/admin/merchants"
+
+
+def test_platform_admin_works_and_leaves_a_trail(owner):
+    make_admin(owner)
     target = browser()
     login = {"email": uuid4().hex + "@example.org", "password": uuid4().hex}
     shop = data(
         send(target, "merchants/signup", login | {"business_name": "Suspended"})
     )
-    assert any(
-        m["id"] == shop["id"]
-        for m in data(owner.get("/api/v1/admin/merchants?q=suspended"))
-    )
+    found = data(owner.get(ADMIN + "?q=suspended"))
+    assert any(m["id"] == shop["id"] for m in found)
     data(send(owner, f"admin/merchants/{shop['id']}/suspend"))
     refused(target.get("/api/v1/merchants/me"), 401)
     data(send(owner, f"admin/merchants/{shop['id']}/restore"))
     assert target.get("/api/v1/merchants/me").status_code == 200
+    trail = [row["action"] for row in data(owner.get("/api/v1/audit"))]
+    assert {"platform.viewed", "platform.suspend", "platform.restore"} <= set(trail)
+
+
+def test_each_admin_lock_holds_alone(owner, monkeypatch):
+    """Every case closes one lock and leaves all the others open."""
+    make_admin(owner)
+    assert owner.get(ADMIN).status_code == 200
+
+    def session(change):
+        with core.pool.connection() as db:
+            db.execute(
+                f"UPDATE sessions SET {change} WHERE user_id=%s", (owner.me["user"],)
+            )
+
+    def person(change):
+        with core.pool.connection() as db:
+            db.execute(f"UPDATE users SET {change} WHERE id=%s", (owner.me["user"],))
+
+    owner.me["user"] = data(owner.get("/api/v1/merchants/me"))["user_id"]
+    # The right itself.
+    person("platform_admin=false")
+    refused(owner.get(ADMIN), 404)
+    person("platform_admin=true")
+    # The network.
+    monkeypatch.setenv("ADMIN_NETWORKS", "203.0.113.0/24")
+    refused(owner.get(ADMIN), 404)
+    monkeypatch.setenv("ADMIN_NETWORKS", "203.0.113.0/24, 198.18.0.0/15")
+    assert owner.get(ADMIN).status_code == 200
+    monkeypatch.delenv("ADMIN_NETWORKS")
+    # The second step.
+    person("totp_enabled=false")
+    refused(owner.get(ADMIN), 403)
+    person("totp_enabled=true")
+    # A recent password, for looking as well as for changing.
+    session("sudo_until=now()")
+    refused(owner.get(ADMIN), 403, "reauth_required")
+    refused(send(owner, f"admin/merchants/{uuid4()}/suspend"), 403, "reauth_required")
+    session("sudo_until=now()+interval '5 minutes'")
+    # A stolen cookie on another network.
+    thief = browser()
+    while thief._transport.client[0] == owner._transport.client[0]:
+        thief = browser()
+    thief.cookies.update(owner.cookies)
+    assert thief.get("/api/v1/merchants/me").status_code == 200
+    refused(thief.get(ADMIN), 403, "network_changed")
+    # An API key is never an operator.
+    key = data(
+        send(
+            owner,
+            "api-keys",
+            {"name": "K", "scopes": ["payments:read"], "expires": None},
+        )
+    )
+    asked = {"Authorization": "Bearer " + key["secret"]}
+    refused(browser().get(ADMIN, headers=asked), 403)
+    # All of them open again, so nothing above was refused for another reason.
+    assert owner.get(ADMIN).status_code == 200
+    whys = {
+        row["detail"]["detail"]
+        for row in data(owner.get("/api/v1/audit"))
+        if row["action"] == "platform.refused"
+    }
+    assert len(whys) == 3, whys
+    # Even with every lock open, the damage has a limit.
+    answers = [
+        send(owner, f"admin/merchants/{uuid4()}/suspend").status_code for _ in range(6)
+    ]
+    assert answers == [404] * 5 + [429]
+
+
+def test_one_connection_is_one_place():
+    same = access.same_place
+    assert same("198.18.0.1", "198.18.0.1") and not same("198.18.0.1", "198.18.0.2")
+    assert same("2001:db8:1:2::1", "2001:db8:1:2:ffff::9")
+    assert not same("2001:db8:1:2::1", "2001:db8:1:3::1")
+    assert not same("", "198.18.0.1") and not same("::1", "0.0.0.1")
 
 
 def test_history_cannot_be_rewritten(owner):

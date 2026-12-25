@@ -2,6 +2,7 @@
 
 import base64
 import hmac
+import ipaddress
 import os
 import secrets
 import smtplib
@@ -25,6 +26,7 @@ from core import (
     hasher,
     limit,
     log,
+    networks,
     ok,
     origin,
     password_work,
@@ -955,23 +957,67 @@ def history(
 # --- Platform administration
 
 
+def same_place(one, other):
+    """Whether two addresses are one connection. Phones change the last half of an IPv6 address by themselves."""
+    try:
+        one, other = ipaddress.ip_address(one), ipaddress.ip_address(other)
+    except ValueError:
+        return False
+    if one.version == other.version == 6:
+        return int(one) >> 64 == int(other) >> 64
+    return one == other
+
+
 def platform(db, request):
+    """Strangers are expected to find this address, so every lock below holds without the others."""
     who = actor(db, request)
     user = find_user(db, "id", who.user)
-    # Answer as if the page does not exist for everyone else.
+    # For everyone else the page does not exist. Only the database can hand out this right.
     require(user["platform_admin"], "Not Found", 404)
+
+    def lock(open_, why, *answer):
+        if not open_:
+            log.warning("Admin access refused for user %s: %s", user["id"], why)
+            # On its own connection, because the refusal rolls this one back.
+            with pool.connection() as own:
+                audit(own, who, "platform.refused", detail=why)
+        require(open_, *answer)
+
     require(
+        limit("admin:" + str(who.user), 60), "Too many requests", 429, "rate_limited"
+    )
+    places = networks("ADMIN_NETWORKS")
+    here = ipaddress.ip_address(who.ip)
+    lock(
+        not places or any(here in place for place in places),
+        "outside the allowed networks",
+        "Not Found",
+        404,
+    )
+    lock(
         user["totp_enabled"],
+        "no two-step sign-in",
         "Turn on two-factor authentication to use platform tools.",
         403,
     )
+    began = db.execute("SELECT ip FROM sessions WHERE id=%s", (who.session,)).fetchone()
+    lock(
+        same_place(began["ip"], who.ip),
+        "session moved to another network",
+        "You are on another network than when you signed in. Sign out and in again.",
+        403,
+        "network_changed",
+    )
+    # Looking needs this too, so a stolen session shows nothing. The app asks and tries again.
+    require(who.sudo, "Confirm your password to continue.", 403, "reauth_required")
     return who
 
 
 @api.get("/admin/merchants")
 def all_merchants(request: Request, q: str = Query("", max_length=80)):
     with pool.connection() as db:
-        platform(db, request)
+        who = platform(db, request)
+        audit(db, who, "platform.viewed", q)
         return ok(
             db.execute(
                 """SELECT m.id,m.business_name,m.email,m.suspended,m.created_at,
@@ -986,13 +1032,24 @@ def all_merchants(request: Request, q: str = Query("", max_length=80)):
 
 
 @api.post("/admin/merchants/{mid}/{action}")
-def suspend(request: Request, mid: UUID, action: Literal["suspend", "restore"]):
+def suspend(
+    request: Request,
+    mid: UUID,
+    action: Literal["suspend", "restore"],
+    background: BackgroundTasks,
+):
     with pool.connection() as db:
         who = platform(db, request)
-        require(who.sudo, "Confirm your password to continue.", 403, "reauth_required")
         require(mid != who.mid, "You cannot suspend your own workspace.", 409)
+        # Whoever gets through every lock still cannot close the whole platform.
+        require(
+            action == "restore" or limit("suspend:" + str(who.user), 5, 3600),
+            "You can suspend 5 workspaces an hour.",
+            429,
+            "rate_limited",
+        )
         row = db.execute(
-            "UPDATE merchants SET suspended=%s WHERE id=%s RETURNING id",
+            "UPDATE merchants SET suspended=%s WHERE id=%s RETURNING business_name",
             (action == "suspend", mid),
         ).fetchone()
         require(row, "Workspace not found", 404)
@@ -1000,4 +1057,16 @@ def suspend(request: Request, mid: UUID, action: Literal["suspend", "restore"]):
             "INSERT INTO audit(merchant,user_id,action,ip) VALUES(%s,%s,%s,%s)",
             (mid, who.user, "platform." + action, who.ip),
         )
+        audit(db, who, "platform." + action, mid)
+        if env("SMTP_URL"):
+            # Every operator hears about it, so one taken-over account cannot act in silence.
+            for admin in db.execute(
+                "SELECT email FROM users WHERE platform_admin AND NOT disabled"
+            ).fetchall():
+                background.add_task(
+                    mail_later,
+                    admin["email"],
+                    f"NexusPay: {action} {row['business_name']}",
+                    f"{who.email} from {who.ip} used {action} on {row['business_name']}.\n\nIf this was not expected, run: python manage.py demote THEIR-EMAIL",
+                )
         return ok(True)

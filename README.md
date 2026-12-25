@@ -65,6 +65,7 @@ Until a database is connected the website works and the API answers 503. There i
 | `SMTP_URL`, `MAIL_FROM` | No | Sends password resets and email confirmations, for example `smtps://user:password@mail.example.com:465` |
 | `TRUSTED_PROXIES` | Behind your own proxy | Networks whose `X-Forwarded-For` is believed |
 | `ALLOW_NETWORKS`, `DENY_NETWORKS` | No | Limit who can call the API. Deny wins |
+| `ADMIN_NETWORKS` | Recommended if you have operators | Only these networks, such as `203.0.113.7/32`, can use the operator page |
 | `STRIPE_MERCHANT_ID`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | No | Lets one workspace use Stripe Checkout with a **test** key |
 | `WEBHOOK_URL`, `WEBHOOK_MERCHANT_ID`, `WEBHOOK_SECRET` | No | Older single destination. Use the Webhooks page instead |
 
@@ -82,6 +83,16 @@ A person can belong to several workspaces, with a different role in each.
 | Owner | Yes | Yes | Yes | Yes | Yes, and can manage other owners |
 
 `python manage.py promote you@example.com` lets an operator see and suspend workspaces. It cannot be granted from the website.
+
+The operator page assumes that strangers know its address. Each of these holds without the others:
+
+1. It does not exist for anyone the database does not name as an operator.
+2. `ADMIN_NETWORKS` limits where it can be opened from.
+3. The operator's account needs two-step sign-in.
+4. The session must still be on the network it was opened on, so a stolen cookie is useless elsewhere.
+5. Looking needs a password and code from the last 10 minutes.
+6. One operator can suspend 5 workspaces an hour.
+7. Every look, change and refusal goes into a log nobody can edit, and all operators get an email about each change if email is set up.
 
 ## Add payments to another website
 

@@ -385,7 +385,7 @@ export function Admin() {
       <Head
         title="All workspaces"
         object="terminal"
-        about="Platform staff only. Suspending a workspace signs everyone out and stops its API keys and payment pages."
+        about="Platform staff only. Opening this page needs two-step sign-in, a recent password check and the network you signed in from, and every look is recorded. Suspending a workspace signs everyone out and stops its API keys and payment pages."
       />
       <div className="sheet">
         <form

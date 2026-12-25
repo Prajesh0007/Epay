@@ -18,6 +18,9 @@ def main(args):
                 "UPDATE users SET platform_admin=%s WHERE email=%s RETURNING id",
                 (args[0] == "promote", args[1].lower()),
             ).fetchone()
+            if row:
+                # Old sessions never carry the new right, and a demoted person is out at once.
+                db.execute("DELETE FROM sessions WHERE user_id=%s", (row["id"],))
         print("Done." if row else "No user has that email.")
         return 0 if row else 1
     print(__doc__)

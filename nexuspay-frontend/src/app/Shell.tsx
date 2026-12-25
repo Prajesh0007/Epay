@@ -159,7 +159,7 @@ function Reauth({ twoFactor }: { twoFactor: boolean }) {
   }
   return (
     <Dialog title="Confirm it is you" onClose={() => finish(false)}>
-      <p>This change affects security, so enter your password. You will not be asked again for 10 minutes.</p>
+      <p>This needs extra protection, so enter your password. You will not be asked again for 10 minutes.</p>
       <Form
         submit="Confirm"
         onSubmit={async (data) => {
