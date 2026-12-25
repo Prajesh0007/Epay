@@ -219,6 +219,14 @@ describe("workspace", () => {
     expect(screen.queryByRole("button", { name: "New payment link" })).toBeNull();
   });
 
+  it("does not show the operator page to anyone else", async () => {
+    serve({ "merchants/me": [ME] });
+    open("/admin");
+    expect(await screen.findByText("This page does not exist")).toBeInTheDocument();
+    expect(screen.queryByText("All workspaces")).toBeNull();
+    expect(calls.some((c) => c.path.startsWith("admin"))).toBe(false);
+  });
+
   it("opens only the sign-in page when the team requires a second step", async () => {
     serve({ "merchants/me": [{ ...ME, must_secure: true }], "account/passkeys": [[]], "account/sessions": [[]] });
     open("/payments");

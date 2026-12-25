@@ -379,7 +379,14 @@ type Shop = {
 export function Admin() {
   const { me } = useMe();
   const [q, setQ] = useState("");
-  const load = useLoad<Shop[]>("admin/merchants?q=" + encodeURIComponent(q));
+  const load = useLoad<Shop[]>(me.platform_admin ? "admin/merchants?q=" + encodeURIComponent(q) : null);
+  // The server refuses everyone else anyway. This keeps the page from showing that it exists.
+  if (!me.platform_admin)
+    return (
+      <div className="sheet">
+        <Empty title="This page does not exist" />
+      </div>
+    );
   return (
     <>
       <Head
